@@ -10,6 +10,7 @@ import mediaRouter from "./media";
 import approvalsRouter from "./approvals";
 import instagramRouter from "./instagram";
 import publishingRouter from "./publishing";
+import analyticsRouter from "./analytics";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(mediaRouter);
 router.use(approvalsRouter);
 router.use(instagramRouter);
 router.use(publishingRouter);
+router.use(analyticsRouter);
 
 export default router;

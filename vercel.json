@@ -8,6 +8,12 @@
       "includeFiles": "artifacts/api-server/dist/**"
     }
   },
+  "crons": [
+    {
+      "path": "/api/publishing/cron",
+      "schedule": "0 6 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

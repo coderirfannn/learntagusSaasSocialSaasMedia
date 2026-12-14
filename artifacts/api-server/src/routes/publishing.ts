@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router, type IRouter } from "express";
 import { SchedulePublishingJobBody } from "@workspace/api-zod";
 import { requireAuth, requireRole } from "../middlewares/auth";
@@ -176,5 +177,36 @@ router.post(
     }
   },
 );
+
+router.get("/publishing/cron", async (req, res) => {
+  const cronSecret = process.env["CRON_SECRET"]?.trim();
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+
+  if (!cronSecret || !token) {
+    res.status(401).json({ error: "Unauthorized cron trigger.", code: "UNAUTHORIZED" });
+    return;
+  }
+
+  const expected = Buffer.from(cronSecret, "utf8");
+  const actual = Buffer.from(token, "utf8");
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    res.status(401).json({ error: "Unauthorized cron trigger.", code: "UNAUTHORIZED" });
+    return;
+  }
+
+  try {
+    const summary = await processDuePublishingJobs({
+      workerId: `vercel-cron-${Date.now()}`,
+    });
+    res.json(summary);
+  } catch (err) {
+    req.log.error({ err }, "Cron publishing sweep failed");
+    res.status(500).json({
+      error: "Cron publishing sweep failed.",
+      code: "INTERNAL_ERROR",
+    });
+  }
+});
 
 export default router;
