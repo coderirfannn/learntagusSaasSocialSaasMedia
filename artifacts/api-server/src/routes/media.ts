@@ -1,0 +1,230 @@
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { Router, type IRouter } from "express";
+import { and, asc, desc, eq } from "drizzle-orm";
+import {
+  db,
+  contentPostsTable,
+  mediaAssetsTable,
+  contentAssetLinksTable,
+  renderJobsTable,
+  type RenderJob,
+} from "@workspace/db";
+import { createSignedAssetUrl } from "@workspace/media-renderer/storage";
+import { requireAuth, requireRole } from "../middlewares/auth";
+
+const router: IRouter = Router();
+
+function serializeRenderJob(job: RenderJob) {
+  return {
+    id: job.id,
+    workspaceId: job.workspaceId,
+    contentPostId: job.contentPostId,
+    contentVersionId: job.contentVersionId,
+    format: job.format,
+    status: job.status,
+    assetsProduced: job.assetsProduced,
+    errorMessage: job.errorMessage ?? null,
+    startedAt: job.startedAt ? job.startedAt.toISOString() : null,
+    completedAt: job.completedAt ? job.completedAt.toISOString() : null,
+    createdAt: job.createdAt.toISOString(),
+  };
+}
+
+function spawnIsolatedRenderWorker(jobId: string): void {
+  // Resolve workspace root reliably whether started from root or artifacts/api-server
+  const cwd = process.cwd();
+  const workspaceRoot = cwd.endsWith("artifacts/api-server")
+    ? path.resolve(cwd, "../..")
+    : cwd;
+  const workerScript = path.join(
+    workspaceRoot,
+    "workers/media-rendering/src/index.ts",
+  );
+
+  const child = spawn(
+    "pnpm",
+    [
+      "--filter",
+      "@workspace/scripts",
+      "exec",
+      "tsx",
+      workerScript,
+      "--job-id",
+      jobId,
+    ],
+    {
+      cwd: workspaceRoot,
+      detached: true,
+      stdio: "ignore",
+      env: process.env,
+    },
+  );
+  child.unref();
+}
+
+router.post(
+  "/content/posts/:id/render",
+  requireAuth,
+  requireRole(["owner", "admin", "editor"]),
+  async (req, res) => {
+    try {
+      const auth = req.auth!;
+      const postId = String(req.params["id"] ?? "");
+
+      const [post] = await db
+        .select()
+        .from(contentPostsTable)
+        .where(
+          and(
+            eq(contentPostsTable.workspaceId, auth.workspace.id),
+            eq(contentPostsTable.id, postId),
+          ),
+        )
+        .limit(1);
+
+      if (!post || !post.currentVersionId) {
+        res.status(404).json({
+          error: "Content post or current version not found.",
+          code: "NOT_FOUND",
+        });
+        return;
+      }
+
+      const [job] = await db
+        .insert(renderJobsTable)
+        .values({
+          workspaceId: auth.workspace.id,
+          contentPostId: post.id,
+          contentVersionId: post.currentVersionId,
+          format: post.format,
+          status: "queued",
+          createdBy: auth.user.id,
+        })
+        .returning();
+
+      if (!job) {
+        res.status(500).json({
+          error: "Failed to queue render job.",
+          code: "INTERNAL_ERROR",
+        });
+        return;
+      }
+
+      await db
+        .update(contentPostsTable)
+        .set({ status: "rendering", updatedAt: new Date() })
+        .where(eq(contentPostsTable.id, post.id));
+
+      // Dispatch to isolated out-of-process worker (Rule 6: no heavy rendering in HTTP handlers)
+      spawnIsolatedRenderWorker(job.id);
+
+      res.status(202).json(serializeRenderJob(job));
+    } catch (err) {
+      req.log.error({ err }, "Failed to trigger media render");
+      res.status(500).json({
+        error: "Failed to queue media render.",
+        code: "INTERNAL_ERROR",
+      });
+    }
+  },
+);
+
+router.get("/content/posts/:id/assets", requireAuth, async (req, res) => {
+  try {
+    const auth = req.auth!;
+    const postId = String(req.params["id"] ?? "");
+
+    const [post] = await db
+      .select()
+      .from(contentPostsTable)
+      .where(
+        and(
+          eq(contentPostsTable.workspaceId, auth.workspace.id),
+          eq(contentPostsTable.id, postId),
+        ),
+      )
+      .limit(1);
+
+    if (!post) {
+      res.status(404).json({
+        error: "Content post not found.",
+        code: "NOT_FOUND",
+      });
+      return;
+    }
+
+    const [latestJobRows, linkedRows] = await Promise.all([
+      db
+        .select()
+        .from(renderJobsTable)
+        .where(
+          and(
+            eq(renderJobsTable.workspaceId, auth.workspace.id),
+            eq(renderJobsTable.contentPostId, post.id),
+          ),
+        )
+        .orderBy(desc(renderJobsTable.createdAt))
+        .limit(1),
+      post.currentVersionId
+        ? db
+            .select({
+              link: contentAssetLinksTable,
+              asset: mediaAssetsTable,
+            })
+            .from(contentAssetLinksTable)
+            .innerJoin(
+              mediaAssetsTable,
+              eq(contentAssetLinksTable.mediaAssetId, mediaAssetsTable.id),
+            )
+            .where(
+              and(
+                eq(contentAssetLinksTable.workspaceId, auth.workspace.id),
+                eq(
+                  contentAssetLinksTable.contentVersionId,
+                  post.currentVersionId,
+                ),
+              ),
+            )
+            .orderBy(asc(contentAssetLinksTable.sortOrder))
+        : Promise.resolve([]),
+    ]);
+
+    const assets = await Promise.all(
+      linkedRows.map(async ({ link, asset }) => {
+        const signedUrl = await createSignedAssetUrl(asset.storagePath, 3600);
+        return {
+          id: asset.id,
+          assetType: asset.assetType,
+          role: link.role,
+          sortOrder: link.sortOrder,
+          mimeType: asset.mimeType,
+          fileSizeBytes: asset.fileSizeBytes,
+          width: asset.width ?? null,
+          height: asset.height ?? null,
+          durationMs: asset.durationMs ?? null,
+          sha256Checksum: asset.sha256Checksum,
+          renderStatus: asset.renderStatus,
+          signedUrl,
+          createdAt: asset.createdAt.toISOString(),
+        };
+      }),
+    );
+
+    const latestJob = latestJobRows[0];
+    res.json({
+      contentPostId: post.id,
+      contentVersionId: post.currentVersionId ?? null,
+      ...(latestJob ? { latestJob: serializeRenderJob(latestJob) } : {}),
+      assets,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to load content post assets");
+    res.status(500).json({
+      error: "Failed to load rendered media assets.",
+      code: "INTERNAL_ERROR",
+    });
+  }
+});
+
+export default router;

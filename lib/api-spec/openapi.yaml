@@ -1,0 +1,2318 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Learntagus Social Studio API specification (Phase 1)
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health and system status operations
+  - name: auth
+    description: Supabase authentication and session operations
+  - name: workspace
+    description: Workspace, brand profile, and template operations
+  - name: dashboard
+    description: Dashboard summary operations
+  - name: automation
+    description: Automation runs and system event logs
+  - name: research
+    description: Automated topic research, sources, and topic queue operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns API server and database health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /auth/signup:
+    post:
+      operationId: authSignup
+      tags: [auth]
+      summary: Register a new user via Supabase Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupInput"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          description: Invalid input or signup error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: authLogin
+      tags: [auth]
+      summary: Sign in via Supabase Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentials"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: authLogout
+      tags: [auth]
+      summary: Sign out and clear session cookies
+      responses:
+        "200":
+          description: Signed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResponse"
+
+  /auth/me:
+    get:
+      operationId: getCurrentSession
+      tags: [auth]
+      summary: Get current authenticated user and active workspace
+      responses:
+        "200":
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentSessionResponse"
+        "401":
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /workspace:
+    get:
+      operationId: getWorkspace
+      tags: [workspace]
+      summary: Get active workspace details, brand profile, and templates
+      responses:
+        "200":
+          description: Active workspace details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceDetail"
+        "401":
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /workspace/brand-profile:
+    patch:
+      operationId: updateBrandProfile
+      tags: [workspace]
+      summary: Update Learntagus brand profile settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandProfileUpdate"
+      responses:
+        "200":
+          description: Updated brand profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandProfile"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /brand-templates:
+    get:
+      operationId: listBrandTemplates
+      tags: [workspace]
+      summary: List brand templates for the active workspace
+      responses:
+        "200":
+          description: Brand templates list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BrandTemplate"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get live database-backed dashboard summary
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+        "401":
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /automation/runs:
+    get:
+      operationId: listAutomationRuns
+      tags: [automation]
+      summary: List recent automation runs for the workspace
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Recent automation runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AutomationRun"
+
+  /automation/events:
+    get:
+      operationId: listAutomationEvents
+      tags: [automation]
+      summary: List recent automation events and warnings for the workspace
+      parameters:
+        - name: severity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [info, warning, error]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Recent automation events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AutomationEvent"
+
+  /research/sources:
+    get:
+      operationId: listResearchSources
+      tags: [research]
+      summary: List configured topic research sources
+      responses:
+        "200":
+          description: Research sources list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResearchSource"
+    post:
+      operationId: createResearchSource
+      tags: [research]
+      summary: Add a new topic research source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResearchSourceInput"
+      responses:
+        "201":
+          description: Source created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchSource"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /research/sources/{id}:
+    delete:
+      operationId: deleteResearchSource
+      tags: [research]
+      summary: Remove a topic research source
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Source deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResponse"
+        "404":
+          description: Source not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /research/runs:
+    get:
+      operationId: listResearchRuns
+      tags: [research]
+      summary: List recent topic research runs
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: Recent research runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResearchRun"
+    post:
+      operationId: triggerResearchRun
+      tags: [research]
+      summary: Run automatic AI topic research for the workspace
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResearchRunInput"
+      responses:
+        "201":
+          description: Research run completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchRunResult"
+        "400":
+          description: Validation or configuration error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /topics:
+    get:
+      operationId: listTopics
+      tags: [research]
+      summary: List discovered and scored educational topics
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [discovered, shortlisted, prioritized, used, rejected, duplicate]
+        - name: pillar
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [reel, carousel, single_image]
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Topics list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContentTopic"
+
+  /topics/{id}:
+    get:
+      operationId: getTopicDetail
+      tags: [research]
+      summary: Get topic with research evidence and feedback audit trail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Topic detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopicDetail"
+        "404":
+          description: Topic not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /topics/{id}/feedback:
+    post:
+      operationId: submitTopicFeedback
+      tags: [research]
+      summary: Prioritize, reject, restore, or add a note to a topic
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TopicFeedbackInput"
+      responses:
+        "200":
+          description: Updated topic detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopicDetail"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Topic not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/rotation-recommendation:
+    get:
+      operationId: getFormatRotationRecommendation
+      tags: [content]
+      summary: Get today's IST date and recommended daily format rotation
+      responses:
+        "200":
+          description: Rotation recommendation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatRotationRecommendation"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts:
+    get:
+      operationId: listContentPosts
+      tags: [content]
+      summary: List content posts in the active workspace
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [reel, carousel, single_image]
+        - name: targetDate
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Content posts list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContentPostSummary"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/generate:
+    post:
+      operationId: generateContentPost
+      tags: [content]
+      summary: Generate a new AI content draft from a researched topic
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateContentInput"
+      responses:
+        "201":
+          description: Generated content post detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPostDetail"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}:
+    get:
+      operationId: getContentPost
+      tags: [content]
+      summary: Get full content post with current version, scenes/slides, QA report, and version history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Content post detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPostDetail"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}/versions:
+    post:
+      operationId: createContentVersion
+      tags: [content]
+      summary: Save an edited version of a content post (creates immutable version N+1 and invalidates prior approval)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateContentVersionInput"
+      responses:
+        "201":
+          description: Updated content post detail with new version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPostDetail"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}/regenerate:
+    post:
+      operationId: regenerateContentPost
+      tags: [content]
+      summary: Regenerate a content post with AI (creates immutable version N+1 and invalidates prior approval)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegenerateContentInput"
+      responses:
+        "201":
+          description: Updated content post detail with regenerated version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPostDetail"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}/render:
+    post:
+      operationId: triggerContentRender
+      tags: [media]
+      summary: Queue asynchronous media rendering for the current version of a content post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Render job queued for isolated worker execution
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RenderJob"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}/assets:
+    get:
+      operationId: getContentPostAssets
+      tags: [media]
+      summary: Get latest render job status and signed Supabase Storage URLs for rendered media assets
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Rendered assets with short-lived signed URLs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPostAssetsResponse"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /approvals/queue:
+    get:
+      operationId: listApprovalQueue
+      tags: [approvals]
+      summary: List content posts in the Approval Center queue
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Approval queue items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApprovalQueueItem"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}/approvals:
+    get:
+      operationId: listContentApprovals
+      tags: [approvals]
+      summary: List append-only approval audit history for a content post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Approval audit trail
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContentApprovalRecord"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}/approve:
+    post:
+      operationId: approveContentPost
+      tags: [approvals]
+      summary: Approve the exact current version of a content post (locks version ID and SHA-256 hash)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveContentInput"
+      responses:
+        "200":
+          description: Approval recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentApprovalRecord"
+        "400":
+          description: Version mismatch or validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /content/posts/{id}/reject:
+    post:
+      operationId: rejectContentPost
+      tags: [approvals]
+      summary: Reject or request changes on the current version of a content post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectContentInput"
+      responses:
+        "200":
+          description: Rejection or regeneration request recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentApprovalRecord"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Content post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /integrations/instagram/status:
+    get:
+      operationId: getInstagramIntegrationStatus
+      tags: [instagram]
+      summary: Get Meta Instagram OAuth readiness and connected Professional accounts
+      responses:
+        "200":
+          description: Instagram integration status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstagramIntegrationStatus"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /integrations/instagram/connect:
+    post:
+      operationId: startInstagramOAuth
+      tags: [instagram]
+      summary: Generate CSRF state and Meta OAuth authorization URL
+      responses:
+        "200":
+          description: Meta OAuth authorization URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstagramOAuthStartResponse"
+        "400":
+          description: Meta credentials not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /integrations/instagram/accounts/{id}:
+    delete:
+      operationId: disconnectInstagramAccount
+      tags: [instagram]
+      summary: Disconnect a linked Instagram account and delete encrypted credentials
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Disconnected account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialAccountSummary"
+        "404":
+          description: Social account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /publishing/jobs:
+    get:
+      operationId: listPublishingJobs
+      tags: [publishing]
+      summary: List publishing jobs and schedule calendar items for the workspace
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, scheduled, queued, creating_containers, waiting_container_ready, publishing, reconciling, published, failed, cancelled, blocked_auth]
+      responses:
+        "200":
+          description: Publishing jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublishingJobSummary"
+
+  /publishing/jobs/{id}:
+    get:
+      operationId: getPublishingJob
+      tags: [publishing]
+      summary: Get full publishing job detail including append-only execution attempts
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Publishing job detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingJobDetail"
+        "404":
+          description: Publishing job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /publishing/schedule:
+    post:
+      operationId: schedulePublishingJob
+      tags: [publishing]
+      summary: Schedule an approved content post for Instagram publishing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchedulePublishingInput"
+      responses:
+        "201":
+          description: Created publishing job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingJobSummary"
+        "400":
+          description: Validation or precondition error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /publishing/jobs/{id}/cancel:
+    post:
+      operationId: cancelPublishingJob
+      tags: [publishing]
+      summary: Cancel a scheduled or queued publishing job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cancelled publishing job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingJobSummary"
+        "400":
+          description: Invalid state transition
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /publishing/jobs/{id}/retry:
+    post:
+      operationId: retryPublishingJob
+      tags: [publishing]
+      summary: Execute or retry a publishing job through pre-flight verification and Meta container flow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated publishing job detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingJobDetail"
+        "404":
+          description: Publishing job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /publishing/process-due:
+    post:
+      operationId: processDuePublishingJobs
+      tags: [publishing]
+      summary: Scan and process all due scheduled publishing jobs for the workspace
+      responses:
+        "200":
+          description: Batch execution summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProcessDuePublishingResponse"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+        database:
+          type: string
+        supabaseAuth:
+          type: string
+        timestamp:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        code:
+          type: ["string", "null"]
+
+    SignupInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+
+    AuthCredentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+
+    AuthUser:
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        fullName:
+          type: ["string", "null"]
+
+    WorkspaceSummary:
+      type: object
+      required: [id, name, slug, timezone, role]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        timezone:
+          type: string
+        role:
+          type: string
+          enum: [owner, admin, editor, viewer]
+
+    AuthSessionResponse:
+      type: object
+      required: [authenticated, confirmationRequired]
+      properties:
+        authenticated:
+          type: boolean
+        confirmationRequired:
+          type: boolean
+        message:
+          type: ["string", "null"]
+        user:
+          $ref: "#/components/schemas/AuthUser"
+        workspace:
+          $ref: "#/components/schemas/WorkspaceSummary"
+
+    CurrentSessionResponse:
+      type: object
+      required: [authenticated, user, workspace]
+      properties:
+        authenticated:
+          type: boolean
+        user:
+          $ref: "#/components/schemas/AuthUser"
+        workspace:
+          $ref: "#/components/schemas/WorkspaceSummary"
+
+    LogoutResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+
+    ContentPillar:
+      type: object
+      required: [key, label, weight]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        weight:
+          type: number
+
+    FormatRotationPolicy:
+      type: object
+      required: [dailyItemTarget, weeklySchedule]
+      properties:
+        dailyItemTarget:
+          type: integer
+        weeklySchedule:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [reel, carousel, single_image]
+
+    VisualTokens:
+      type: object
+      required: [background, primaryText, redAccent, greenAccent, fontHeading, fontBody]
+      properties:
+        background:
+          type: string
+        primaryText:
+          type: string
+        redAccent:
+          type: string
+        greenAccent:
+          type: string
+        fontHeading:
+          type: string
+        fontBody:
+          type: string
+
+    PostingWindowIst:
+      type: object
+      required: [preferredHour, preferredMinute]
+      properties:
+        preferredHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        preferredMinute:
+          type: integer
+          minimum: 0
+          maximum: 59
+
+    BrandProfile:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - brandName
+        - voiceGuidelines
+        - targetAudience
+        - contentPillars
+        - formatRotationPolicy
+        - visualTokens
+        - defaultHashtags
+        - postingWindowIst
+        - updatedAt
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        brandName:
+          type: string
+        voiceGuidelines:
+          type: string
+        targetAudience:
+          type: string
+        contentPillars:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentPillar"
+        formatRotationPolicy:
+          $ref: "#/components/schemas/FormatRotationPolicy"
+        visualTokens:
+          $ref: "#/components/schemas/VisualTokens"
+        defaultHashtags:
+          type: array
+          items:
+            type: string
+        defaultCta:
+          type: ["string", "null"]
+        postingWindowIst:
+          $ref: "#/components/schemas/PostingWindowIst"
+        updatedAt:
+          type: string
+
+    BrandProfileUpdate:
+      type: object
+      properties:
+        brandName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        voiceGuidelines:
+          type: string
+          minLength: 1
+        targetAudience:
+          type: string
+          minLength: 1
+        defaultHashtags:
+          type: array
+          items:
+            type: string
+        defaultCta:
+          type: ["string", "null"]
+        postingWindowIst:
+          $ref: "#/components/schemas/PostingWindowIst"
+
+    BrandTemplate:
+      type: object
+      required: [id, workspaceId, name, format, templateKey, version, isActive, config, createdAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        name:
+          type: string
+        format:
+          type: string
+          enum: [reel, carousel, single_image]
+        templateKey:
+          type: string
+        version:
+          type: integer
+        isActive:
+          type: boolean
+        config:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+
+    WorkspaceDetail:
+      type: object
+      required: [workspace, brandProfile, templates]
+      properties:
+        workspace:
+          $ref: "#/components/schemas/WorkspaceSummary"
+        brandProfile:
+          $ref: "#/components/schemas/BrandProfile"
+        templates:
+          type: array
+          items:
+            $ref: "#/components/schemas/BrandTemplate"
+
+    TodayContentSlot:
+      type: object
+      required: [dateIst, plannedFormat, status, postTitle, note]
+      properties:
+        dateIst:
+          type: string
+        plannedFormat:
+          type: string
+          enum: [reel, carousel, single_image]
+        status:
+          type: string
+        postTitle:
+          type: ["string", "null"]
+        note:
+          type: string
+
+    ScheduledPostPreview:
+      type: object
+      required: [id, title, format, scheduledForIst, status]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        format:
+          type: string
+          enum: [reel, carousel, single_image]
+        scheduledForIst:
+          type: string
+        status:
+          type: string
+
+    RecentPerformanceSummary:
+      type: object
+      required: [connected, statusMessage]
+      properties:
+        connected:
+          type: boolean
+        statusMessage:
+          type: string
+        reach7d:
+          type: ["integer", "null"]
+        engagementRate7d:
+          type: ["number", "null"]
+        saves7d:
+          type: ["integer", "null"]
+        shares7d:
+          type: ["integer", "null"]
+
+    SystemHealthItem:
+      type: object
+      required: [service, status, detail]
+      properties:
+        service:
+          type: string
+        status:
+          type: string
+          enum: [healthy, pending, warning, error]
+        detail:
+          type: string
+
+    AutomationRun:
+      type: object
+      required: [id, workspaceId, workerName, triggerSource, status, createdAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        workerName:
+          type: string
+          enum: [topic-discovery, content-generation, media-rendering, quality-validation, publishing, analytics]
+        triggerSource:
+          type: string
+          enum: [scheduled_deployment, n8n, manual_api, retry]
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, partial]
+        startedAt:
+          type: ["string", "null"]
+        finishedAt:
+          type: ["string", "null"]
+        errorMessage:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    AutomationEvent:
+      type: object
+      required: [id, workspaceId, severity, eventType, message, createdAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        automationRunId:
+          type: ["string", "null"]
+        severity:
+          type: string
+          enum: [info, warning, error]
+        eventType:
+          type: string
+        entityType:
+          type: ["string", "null"]
+        message:
+          type: string
+        createdAt:
+          type: string
+
+    ModuleReadiness:
+      type: object
+      required: [key, name, phase, status, description]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        phase:
+          type: string
+        status:
+          type: string
+          enum: [active, planned]
+        description:
+          type: string
+
+    DashboardSummary:
+      type: object
+      required:
+        - workspaceName
+        - timezone
+        - currentTimeIst
+        - todayContent
+        - pendingApprovalsCount
+        - scheduledCount
+        - publishedPostsCount
+        - upcomingScheduled
+        - recentPerformance
+        - systemHealth
+        - recentAutomationRuns
+        - errorsAndWarnings
+        - moduleReadiness
+      properties:
+        workspaceName:
+          type: string
+        timezone:
+          type: string
+        currentTimeIst:
+          type: string
+        todayContent:
+          $ref: "#/components/schemas/TodayContentSlot"
+        pendingApprovalsCount:
+          type: integer
+        scheduledCount:
+          type: integer
+        publishedPostsCount:
+          type: integer
+        upcomingScheduled:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduledPostPreview"
+        recentPerformance:
+          $ref: "#/components/schemas/RecentPerformanceSummary"
+        systemHealth:
+          type: array
+          items:
+            $ref: "#/components/schemas/SystemHealthItem"
+        recentAutomationRuns:
+          type: array
+          items:
+            $ref: "#/components/schemas/AutomationRun"
+        errorsAndWarnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AutomationEvent"
+        moduleReadiness:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModuleReadiness"
+
+    ResearchSource:
+      type: object
+      required: [id, workspaceId, name, sourceType, pillar, reliabilityWeight, isActive, createdAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        name:
+          type: string
+        sourceType:
+          type: string
+          enum: [rss, documentation, curriculum, trend_query, manual_seed]
+        url:
+          type: ["string", "null"]
+        pillar:
+          type: string
+        reliabilityWeight:
+          type: number
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+
+    ResearchSourceInput:
+      type: object
+      required: [name, sourceType, pillar]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 140
+        sourceType:
+          type: string
+          enum: [rss, documentation, curriculum, trend_query, manual_seed]
+        url:
+          type: ["string", "null"]
+        pillar:
+          type: string
+          minLength: 1
+          maxLength: 60
+        reliabilityWeight:
+          type: number
+          minimum: 0
+          maximum: 1
+
+    ResearchRun:
+      type: object
+      required: [id, workspaceId, triggerType, status, topicsDiscovered, topicsAccepted, createdAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        triggerType:
+          type: string
+          enum: [scheduled, manual, n8n]
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        pillarFocus:
+          type: ["string", "null"]
+        topicsDiscovered:
+          type: integer
+        topicsAccepted:
+          type: integer
+        errorMessage:
+          type: ["string", "null"]
+        startedAt:
+          type: ["string", "null"]
+        completedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    ResearchRunInput:
+      type: object
+      properties:
+        pillarFocus:
+          type: ["string", "null"]
+        maxTopics:
+          type: integer
+          minimum: 1
+          maximum: 8
+
+    TopicEvidence:
+      type: object
+      required: [id, topicId, sourceTitle, excerpt, capturedAt]
+      properties:
+        id:
+          type: string
+        topicId:
+          type: string
+        researchSourceId:
+          type: ["string", "null"]
+        sourceTitle:
+          type: string
+        sourceUrl:
+          type: ["string", "null"]
+        excerpt:
+          type: string
+        capturedAt:
+          type: string
+
+    TopicFeedback:
+      type: object
+      required: [id, topicId, userId, action, createdAt]
+      properties:
+        id:
+          type: string
+        topicId:
+          type: string
+        userId:
+          type: string
+        action:
+          type: string
+          enum: [prioritize, reject, restore, note]
+        reason:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    TopicFeedbackInput:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [prioritize, reject, restore, note]
+        reason:
+          type: ["string", "null"]
+
+    ContentTopic:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - title
+        - normalizedSlug
+        - pillar
+        - summary
+        - recommendedFormat
+        - scoreRelevance
+        - scoreEducational
+        - scoreOriginality
+        - scoreEvidence
+        - scoreBrandFit
+        - compositeScore
+        - status
+        - priorityBoost
+        - evidenceCount
+        - createdAt
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        researchRunId:
+          type: ["string", "null"]
+        title:
+          type: string
+        normalizedSlug:
+          type: string
+        pillar:
+          type: string
+        summary:
+          type: string
+        recommendedFormat:
+          type: string
+          enum: [reel, carousel, single_image]
+        scoreRelevance:
+          type: number
+        scoreEducational:
+          type: number
+        scoreOriginality:
+          type: number
+        scoreEvidence:
+          type: number
+        scoreBrandFit:
+          type: number
+        compositeScore:
+          type: number
+        status:
+          type: string
+          enum: [discovered, shortlisted, prioritized, used, rejected, duplicate]
+        priorityBoost:
+          type: integer
+        evidenceCount:
+          type: integer
+        usedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    TopicDetail:
+      type: object
+      required: [topic, evidence, feedback]
+      properties:
+        topic:
+          $ref: "#/components/schemas/ContentTopic"
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicEvidence"
+        feedback:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicFeedback"
+
+    ResearchRunResult:
+      type: object
+      required: [run, acceptedTopics, providerUsed, modelUsed]
+      properties:
+        run:
+          $ref: "#/components/schemas/ResearchRun"
+        acceptedTopics:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentTopic"
+        providerUsed:
+          type: string
+        modelUsed:
+          type: string
+
+    FormatRotationRecommendation:
+      type: object
+      required: [todayIst, recommendedFormat, reason, hasPostForToday, recentFormats]
+      properties:
+        todayIst:
+          type: string
+        recommendedFormat:
+          type: string
+          enum: [reel, carousel, single_image]
+        reason:
+          type: string
+        hasPostForToday:
+          type: boolean
+        todayPostId:
+          type: ["string", "null"]
+        recentFormats:
+          type: array
+          items:
+            type: string
+            enum: [reel, carousel, single_image]
+
+    QaCheckItem:
+      type: object
+      required: [key, label, status, message]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+          enum: [pass, warn, fail]
+        message:
+          type: string
+
+    QaReport:
+      type: object
+      required: [overallScore, passed, checks, evaluatedAt]
+      properties:
+        overallScore:
+          type: integer
+        passed:
+          type: boolean
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/QaCheckItem"
+        evaluatedAt:
+          type: string
+
+    ContentSlide:
+      type: object
+      required: [slideIndex, slideRole, headline]
+      properties:
+        id:
+          type: string
+        slideIndex:
+          type: integer
+        slideRole:
+          type: string
+          enum: [cover, explanation, example, summary, cta, single]
+        headline:
+          type: string
+        bodyText:
+          type: ["string", "null"]
+        codeSnippet:
+          type: ["string", "null"]
+        visualNotes:
+          type: ["string", "null"]
+
+    ContentScene:
+      type: object
+      required: [sceneIndex, startMs, durationMs, narrationText, subtitleText]
+      properties:
+        id:
+          type: string
+        sceneIndex:
+          type: integer
+        startMs:
+          type: integer
+        durationMs:
+          type: integer
+        narrationText:
+          type: string
+        subtitleText:
+          type: string
+        onScreenText:
+          type: ["string", "null"]
+        visualCue:
+          type: ["string", "null"]
+
+    StructuredContentPayload:
+      type: object
+      required: [format, coverHeadline, learningObjective, targetTakeaway, scenes, slides]
+      properties:
+        format:
+          type: string
+          enum: [reel, carousel, single_image]
+        coverHeadline:
+          type: string
+        learningObjective:
+          type: string
+        targetTakeaway:
+          type: string
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentScene"
+        slides:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentSlide"
+
+    ContentVersionSummary:
+      type: object
+      required: [id, versionNumber, title, contentHash, createdAt]
+      properties:
+        id:
+          type: string
+        versionNumber:
+          type: integer
+        title:
+          type: string
+        contentHash:
+          type: string
+        aiProvider:
+          type: ["string", "null"]
+        aiModel:
+          type: ["string", "null"]
+        qaScore:
+          type: ["integer", "null"]
+        qaPassed:
+          type: ["boolean", "null"]
+        createdBy:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    ContentVersionDetail:
+      type: object
+      required: [id, contentPostId, versionNumber, title, caption, hashtags, structuredPayload, contentHash, createdAt]
+      properties:
+        id:
+          type: string
+        contentPostId:
+          type: string
+        versionNumber:
+          type: integer
+        title:
+          type: string
+        hook:
+          type: ["string", "null"]
+        caption:
+          type: string
+        hashtags:
+          type: array
+          items:
+            type: string
+        cta:
+          type: ["string", "null"]
+        structuredPayload:
+          $ref: "#/components/schemas/StructuredContentPayload"
+        contentHash:
+          type: string
+        aiProvider:
+          type: ["string", "null"]
+        aiModel:
+          type: ["string", "null"]
+        qaReport:
+          $ref: "#/components/schemas/QaReport"
+        createdBy:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    ContentPostSummary:
+      type: object
+      required: [id, workspaceId, format, status, versionCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        topicId:
+          type: ["string", "null"]
+        topicTitle:
+          type: ["string", "null"]
+        topicPillar:
+          type: ["string", "null"]
+        format:
+          type: string
+          enum: [reel, carousel, single_image]
+        targetDate:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [draft, rendering, pending_approval, changes_requested, approved, scheduled, publishing, published, failed, archived]
+        currentVersionId:
+          type: ["string", "null"]
+        approvedVersionId:
+          type: ["string", "null"]
+        currentVersionNumber:
+          type: integer
+        versionCount:
+          type: integer
+        title:
+          type: ["string", "null"]
+        hook:
+          type: ["string", "null"]
+        qaScore:
+          type: ["integer", "null"]
+        qaPassed:
+          type: ["boolean", "null"]
+        aiProvider:
+          type: ["string", "null"]
+        aiModel:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ContentPostDetail:
+      type: object
+      required: [post, currentVersion, versions]
+      properties:
+        post:
+          $ref: "#/components/schemas/ContentPostSummary"
+        currentVersion:
+          $ref: "#/components/schemas/ContentVersionDetail"
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentVersionSummary"
+
+    GenerateContentInput:
+      type: object
+      properties:
+        topicId:
+          type: ["string", "null"]
+        format:
+          type: ["string", "null"]
+          enum: [reel, carousel, single_image, null]
+        targetDate:
+          type: ["string", "null"]
+        editorInstructions:
+          type: ["string", "null"]
+
+    CreateContentVersionInput:
+      type: object
+      required: [title, caption, hashtags, structuredPayload]
+      properties:
+        title:
+          type: string
+        hook:
+          type: ["string", "null"]
+        caption:
+          type: string
+        hashtags:
+          type: array
+          items:
+            type: string
+        cta:
+          type: ["string", "null"]
+        targetDate:
+          type: ["string", "null"]
+        structuredPayload:
+          $ref: "#/components/schemas/StructuredContentPayload"
+
+    RegenerateContentInput:
+      type: object
+      properties:
+        editorInstructions:
+          type: ["string", "null"]
+
+    RenderJob:
+      type: object
+      required: [id, workspaceId, contentPostId, contentVersionId, format, status, assetsProduced, createdAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        contentPostId:
+          type: string
+        contentVersionId:
+          type: string
+        format:
+          type: string
+          enum: [reel, carousel, single_image]
+        status:
+          type: string
+          enum: [queued, rendering, completed, failed]
+        assetsProduced:
+          type: integer
+        errorMessage:
+          type: ["string", "null"]
+        startedAt:
+          type: ["string", "null"]
+        completedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    RenderedMediaAsset:
+      type: object
+      required: [id, assetType, role, sortOrder, mimeType, fileSizeBytes, sha256Checksum, renderStatus, signedUrl, createdAt]
+      properties:
+        id:
+          type: string
+        assetType:
+          type: string
+          enum: [reel_video, reel_cover, carousel_slide, single_image, voiceover_audio, background_music]
+        role:
+          type: string
+          enum: [primary_video, cover_image, carousel_slide, single_image, audio_track]
+        sortOrder:
+          type: integer
+        mimeType:
+          type: string
+        fileSizeBytes:
+          type: integer
+        width:
+          type: ["integer", "null"]
+        height:
+          type: ["integer", "null"]
+        durationMs:
+          type: ["integer", "null"]
+        sha256Checksum:
+          type: string
+        renderStatus:
+          type: string
+          enum: [pending, rendering, ready, failed]
+        signedUrl:
+          type: string
+        createdAt:
+          type: string
+
+    ContentPostAssetsResponse:
+      type: object
+      required: [contentPostId, contentVersionId, assets]
+      properties:
+        contentPostId:
+          type: string
+        contentVersionId:
+          type: ["string", "null"]
+        latestJob:
+          $ref: "#/components/schemas/RenderJob"
+        assets:
+          type: array
+          items:
+            $ref: "#/components/schemas/RenderedMediaAsset"
+
+    ContentApprovalRecord:
+      type: object
+      required: [id, contentPostId, contentVersionId, versionNumber, decision, decidedBy, versionContentHash, createdAt]
+      properties:
+        id:
+          type: string
+        contentPostId:
+          type: string
+        contentVersionId:
+          type: string
+        versionNumber:
+          type: integer
+        decision:
+          type: string
+          enum: [approved, rejected, regeneration_requested, invalidated_by_edit]
+        decidedBy:
+          type: string
+        notes:
+          type: ["string", "null"]
+        versionContentHash:
+          type: string
+        createdAt:
+          type: string
+
+    ApprovalQueueItem:
+      type: object
+      required: [post, renderedAssetCount, latestDecision]
+      properties:
+        post:
+          $ref: "#/components/schemas/ContentPostSummary"
+        renderedAssetCount:
+          type: integer
+        currentContentHash:
+          type: ["string", "null"]
+        latestDecision:
+          type: ["string", "null"]
+          enum: [approved, rejected, regeneration_requested, invalidated_by_edit, null]
+        latestDecisionAt:
+          type: ["string", "null"]
+
+    ApproveContentInput:
+      type: object
+      required: [contentVersionId]
+      properties:
+        contentVersionId:
+          type: string
+        notes:
+          type: ["string", "null"]
+
+    RejectContentInput:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [rejected, regeneration_requested]
+        notes:
+          type: ["string", "null"]
+
+    SocialAccountSummary:
+      type: object
+      required: [id, platform, externalAccountId, username, connectionStatus, scopes, createdAt]
+      properties:
+        id:
+          type: string
+        platform:
+          type: string
+          enum: [instagram]
+        externalAccountId:
+          type: string
+        facebookPageId:
+          type: ["string", "null"]
+        username:
+          type: string
+        accountType:
+          type: ["string", "null"]
+          enum: [BUSINESS, MEDIA_CREATOR, null]
+        profilePictureUrl:
+          type: ["string", "null"]
+        connectionStatus:
+          type: string
+          enum: [connected, expiring_soon, expired, revoked, disconnected]
+        scopes:
+          type: array
+          items:
+            type: string
+        tokenExpiresAt:
+          type: ["string", "null"]
+        lastSyncedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    InstagramIntegrationStatus:
+      type: object
+      required: [configured, missingEnvVars, callbackUrl, requiredScopes, graphVersion, accounts]
+      properties:
+        configured:
+          type: boolean
+        missingEnvVars:
+          type: array
+          items:
+            type: string
+        callbackUrl:
+          type: string
+        requiredScopes:
+          type: array
+          items:
+            type: string
+        graphVersion:
+          type: string
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialAccountSummary"
+
+    InstagramOAuthStartResponse:
+      type: object
+      required: [authorizationUrl, expiresAt]
+      properties:
+        authorizationUrl:
+          type: string
+        expiresAt:
+          type: string
+
+    SchedulePublishingInput:
+      type: object
+      required: [contentPostId, socialAccountId, scheduledFor]
+      properties:
+        contentPostId:
+          type: string
+        socialAccountId:
+          type: string
+        scheduledFor:
+          type: string
+          description: ISO-8601 timestamp with timezone offset (e.g. IST +05:30)
+
+    PublishingAttemptRecord:
+      type: object
+      required: [id, attemptNumber, phase, outcome, startedAt]
+      properties:
+        id:
+          type: string
+        attemptNumber:
+          type: integer
+        phase:
+          type: string
+          enum: [verify_approval, create_container, poll_container, publish_media, reconcile]
+        httpStatus:
+          type: ["integer", "null"]
+        metaErrorCode:
+          type: ["string", "null"]
+        metaErrorSubcode:
+          type: ["string", "null"]
+        requestSummary:
+          type: ["object", "null"]
+          additionalProperties: true
+        responseSummary:
+          type: ["object", "null"]
+          additionalProperties: true
+        outcome:
+          type: string
+          enum: [success, retryable_error, fatal_error, timeout_ambiguous]
+        startedAt:
+          type: string
+        finishedAt:
+          type: ["string", "null"]
+
+    PublishingJobSummary:
+      type: object
+      required:
+        - id
+        - contentPostId
+        - postTitle
+        - format
+        - socialAccountId
+        - socialAccountUsername
+        - approvedVersionId
+        - versionNumber
+        - approvedContentHash
+        - idempotencyKey
+        - scheduledFor
+        - status
+        - attemptCount
+        - maxAttempts
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        contentPostId:
+          type: string
+        postTitle:
+          type: string
+        format:
+          type: string
+          enum: [reel, carousel, single_image]
+        targetDate:
+          type: ["string", "null"]
+        socialAccountId:
+          type: string
+        socialAccountUsername:
+          type: string
+        approvedVersionId:
+          type: string
+        versionNumber:
+          type: integer
+        approvedContentHash:
+          type: string
+        idempotencyKey:
+          type: string
+        scheduledFor:
+          type: string
+        status:
+          type: string
+          enum: [scheduled, queued, creating_containers, waiting_container_ready, publishing, reconciling, published, failed, cancelled, blocked_auth]
+        igContainerId:
+          type: ["string", "null"]
+        attemptCount:
+          type: integer
+        maxAttempts:
+          type: integer
+        nextRetryAt:
+          type: ["string", "null"]
+        lastErrorCode:
+          type: ["string", "null"]
+        lastErrorMessage:
+          type: ["string", "null"]
+        igMediaId:
+          type: ["string", "null"]
+        igPermalink:
+          type: ["string", "null"]
+        publishedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    PublishingJobDetail:
+      allOf:
+        - $ref: "#/components/schemas/PublishingJobSummary"
+        - type: object
+          required: [attempts]
+          properties:
+            igChildContainerIds:
+              type: ["array", "null"]
+              items:
+                type: string
+            attempts:
+              type: array
+              items:
+                $ref: "#/components/schemas/PublishingAttemptRecord"
+
+    ProcessDuePublishingResponse:
+      type: object
+      required: [processedCount, results]
+      properties:
+        processedCount:
+          type: integer
+        results:
+          type: array
+          items:
+            type: object
+            required: [jobId, finalStatus]
+            properties:
+              jobId:
+                type: string
+              finalStatus:
+                type: string
+              igMediaId:
+                type: ["string", "null"]
+              error:
+                type: ["string", "null"]

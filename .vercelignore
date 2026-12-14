@@ -1,0 +1,11 @@
+.conversation
+.git
+.env
+.env.local
+.env.*.local
+node_modules
+workers
+workflows
+docs
+supabase
+artifacts/mockup-sandbox

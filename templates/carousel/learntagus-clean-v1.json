@@ -1,0 +1,20 @@
+{
+  "templateKey": "learntagus-clean-v1",
+  "format": "carousel",
+  "dimensions": { "width": 1080, "height": 1350 },
+  "safeMarginPx": 84,
+  "palette": {
+    "background": "#FFFFFF",
+    "surface": "#F8FAFC",
+    "border": "#E5E7EB",
+    "primaryText": "#101828",
+    "secondaryText": "#475467",
+    "accentRed": "#E5484D",
+    "accentGreen": "#16A36A"
+  },
+  "typography": {
+    "sans": "DejaVu Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "brandFooter": "LEARNTAGUS  •  social.learntagus.com"
+}

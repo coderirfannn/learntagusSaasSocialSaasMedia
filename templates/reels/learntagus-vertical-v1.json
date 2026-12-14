@@ -1,0 +1,27 @@
+{
+  "templateKey": "learntagus-vertical-v1",
+  "format": "reel",
+  "dimensions": { "width": 1080, "height": 1920 },
+  "fps": 30,
+  "safeMarginPx": 84,
+  "palette": {
+    "background": "#FFFFFF",
+    "surface": "#F8FAFC",
+    "border": "#E5E7EB",
+    "primaryText": "#101828",
+    "secondaryText": "#475467",
+    "accentRed": "#E5484D",
+    "accentGreen": "#16A36A"
+  },
+  "typography": {
+    "sans": "DejaVu Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "audio": {
+    "codec": "aac",
+    "bitrate": "128k",
+    "sampleRate": 44100,
+    "license": "royalty_free_original_synthesized"
+  },
+  "brandFooter": "LEARNTAGUS  •  social.learntagus.com"
+}
