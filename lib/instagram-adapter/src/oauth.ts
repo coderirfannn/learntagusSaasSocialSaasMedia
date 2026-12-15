@@ -172,13 +172,27 @@ export interface ResolvedInstagramAccount {
 export async function resolveInstagramBusinessAccount(
   accessToken: string,
 ): Promise<ResolvedInstagramAccount> {
+  type IgNode = {
+    id: string;
+    username?: string;
+    profile_picture_url?: string;
+  };
+  type PageNode = {
+    id: string;
+    name?: string;
+    access_token?: string;
+    instagram_business_account?: IgNode;
+    connected_instagram_account?: IgNode;
+  };
+
   const url = new URL(
     `https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts`,
   );
   url.searchParams.set(
     "fields",
-    "id,name,instagram_business_account{id,username,profile_picture_url}",
+    "id,name,access_token,instagram_business_account{id,username,profile_picture_url},connected_instagram_account{id,username,profile_picture_url}",
   );
+  url.searchParams.set("limit", "100");
   url.searchParams.set("access_token", accessToken);
 
   const res = await fetch(url.toString(), {
@@ -192,33 +206,62 @@ export async function resolveInstagramBusinessAccount(
     );
   }
 
-  const json = (await res.json()) as {
-    data?: Array<{
-      id: string;
-      name?: string;
-      instagram_business_account?: {
-        id: string;
-        username?: string;
-        profile_picture_url?: string;
-      };
-    }>;
-  };
+  const json = (await res.json()) as { data?: PageNode[] };
+  const pages = json.data ?? [];
 
-  const pageWithIg = (json.data ?? []).find(
-    (p) => Boolean(p.instagram_business_account?.id),
-  );
-  if (!pageWithIg?.instagram_business_account) {
-    throw new Error(
-      "No Instagram Professional (Business or Creator) account linked to your Facebook Pages was found.",
-    );
+  for (const p of pages) {
+    const ig = p.instagram_business_account ?? p.connected_instagram_account;
+    if (ig?.id) {
+      return {
+        externalAccountId: ig.id,
+        facebookPageId: p.id,
+        username: ig.username ?? `ig_${ig.id}`,
+        accountType: p.instagram_business_account?.id ? "BUSINESS" : "MEDIA_CREATOR",
+        profilePictureUrl: ig.profile_picture_url ?? null,
+      };
+    }
   }
 
-  const ig = pageWithIg.instagram_business_account;
-  return {
-    externalAccountId: ig.id,
-    facebookPageId: pageWithIg.id,
-    username: ig.username ?? `ig_${ig.id}`,
-    accountType: "BUSINESS",
-    profilePictureUrl: ig.profile_picture_url ?? null,
-  };
+  // Fallback: query each Page directly using its Page access_token (handles New Pages Experience)
+  for (const p of pages) {
+    const pageUrl = new URL(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/${p.id}`,
+    );
+    pageUrl.searchParams.set(
+      "fields",
+      "id,name,instagram_business_account{id,username,profile_picture_url},connected_instagram_account{id,username,profile_picture_url}",
+    );
+    pageUrl.searchParams.set("access_token", p.access_token || accessToken);
+
+    const pageRes = await fetch(pageUrl.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!pageRes.ok) continue;
+
+    const pageData = (await pageRes.json()) as PageNode;
+    const ig =
+      pageData.instagram_business_account ??
+      pageData.connected_instagram_account;
+    if (ig?.id) {
+      return {
+        externalAccountId: ig.id,
+        facebookPageId: p.id,
+        username: ig.username ?? `ig_${ig.id}`,
+        accountType: pageData.instagram_business_account?.id
+          ? "BUSINESS"
+          : "MEDIA_CREATOR",
+        profilePictureUrl: ig.profile_picture_url ?? null,
+      };
+    }
+  }
+
+  const pageSummary =
+    pages.length === 0
+      ? "0 Facebook Pages returned by /me/accounts"
+      : `${pages.length} Facebook Page(s) returned [${pages.map((p) => p.name || p.id).join(", ")}]`;
+
+  throw new Error(
+    `No Instagram Professional (Business or Creator) account linked to your Facebook Pages was found (${pageSummary}). Ensure your Instagram account is linked to the Facebook Page in Page Settings -> Linked Accounts.`,
+  );
 }
