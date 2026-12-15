@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: learntagus-render-worker
+    runtime: docker
+    dockerfilePath: ./workers/media-rendering/Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: SUPABASE_POOLER_HOST
+        value: aws-1-ap-southeast-1.pooler.supabase.com
+      - key: SUPABASE_POSTGRES_URI
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: RENDER_WORKER_SECRET
+        generateValue: true
