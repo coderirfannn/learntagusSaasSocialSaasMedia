@@ -117,6 +117,50 @@ router.post(
         .set({ status: "rendering", updatedAt: new Date() })
         .where(eq(contentPostsTable.id, post.id));
 
+      const remoteWorkerUrl = process.env["RENDER_WORKER_URL"]?.trim().replace(/\/+$/, "");
+      if (remoteWorkerUrl) {
+        const workerSecret = process.env["RENDER_WORKER_SECRET"]?.trim() || "";
+        try {
+          const dispatchRes = await fetch(`${remoteWorkerUrl}/render`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(workerSecret ? { Authorization: `Bearer ${workerSecret}` } : {}),
+            },
+            body: JSON.stringify({ jobId: job.id }),
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!dispatchRes.ok) {
+            const errBody = await dispatchRes.text().catch(() => "");
+            throw new Error(
+              `Remote render worker returned HTTP ${dispatchRes.status}: ${errBody.slice(0, 200)}`,
+            );
+          }
+          res.status(202).json(serializeRenderJob(job));
+          return;
+        } catch (dispatchErr) {
+          const msg =
+            dispatchErr instanceof Error
+              ? dispatchErr.message
+              : "Failed to reach remote render worker.";
+          await db
+            .update(renderJobsTable)
+            .set({
+              status: "failed",
+              errorMessage: msg.slice(0, 1000),
+              completedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(renderJobsTable.id, job.id));
+          await db
+            .update(contentPostsTable)
+            .set({ status: "draft", updatedAt: new Date() })
+            .where(eq(contentPostsTable.id, post.id));
+          res.status(502).json({ error: msg, code: "RENDER_WORKER_ERROR" });
+          return;
+        }
+      }
+
       if (process.env["VERCEL"] === "1") {
         // Vercel Serverless cannot keep detached child processes alive or run pnpm/tsx
         const finished = await executeRenderJob(job);

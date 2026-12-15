@@ -33,7 +33,7 @@ import {
   type RenderedArtifactFile,
 } from "@workspace/media-renderer";
 
-async function processRenderJob(job: RenderJob): Promise<void> {
+export async function processRenderJob(job: RenderJob): Promise<void> {
   const [claimed] = await db
     .update(renderJobsTable)
     .set({
@@ -293,21 +293,27 @@ async function processRenderJob(job: RenderJob): Promise<void> {
   }
 }
 
+export async function processRenderJobById(jobId: string): Promise<boolean> {
+  const [job] = await db
+    .select()
+    .from(renderJobsTable)
+    .where(eq(renderJobsTable.id, jobId))
+    .limit(1);
+  if (!job) return false;
+  await processRenderJob(job);
+  return true;
+}
+
 async function main() {
   const jobIdIdx = process.argv.indexOf("--job-id");
   const singleJobId = jobIdIdx >= 0 ? process.argv[jobIdIdx + 1] : undefined;
 
   if (singleJobId) {
-    const [job] = await db
-      .select()
-      .from(renderJobsTable)
-      .where(eq(renderJobsTable.id, singleJobId))
-      .limit(1);
-    if (!job) {
+    const found = await processRenderJobById(singleJobId);
+    if (!found) {
       console.error(`[media-rendering-worker] Job not found: ${singleJobId}`);
       process.exit(1);
     }
-    await processRenderJob(job);
     return;
   }
 
@@ -326,9 +332,12 @@ async function main() {
   }
 }
 
-main()
-  .then(() => process.exit(0))
-  .catch((err) => {
-    console.error("[media-rendering-worker] Fatal error:", err);
-    process.exit(1);
-  });
+const isCliEntry = process.argv[1]?.replace(/\\/g, "/").endsWith("workers/media-rendering/src/index.ts");
+if (isCliEntry) {
+  main()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error("[media-rendering-worker] Fatal error:", err);
+      process.exit(1);
+    });
+}
