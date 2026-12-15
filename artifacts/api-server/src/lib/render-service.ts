@@ -18,13 +18,7 @@ import {
   type RenderJob,
 } from "@workspace/db";
 import type { ContentSlideInput } from "@workspace/content-schemas";
-import {
-  renderReelToMp4,
-  renderSlidesToPngs,
-  resolveBinary,
-  uploadRenderedFile,
-  type RenderedArtifactFile,
-} from "@workspace/media-renderer";
+import type { RenderedArtifactFile } from "@workspace/media-renderer";
 
 export async function executeRenderJob(job: RenderJob): Promise<RenderJob> {
   const [claimed] = await db
@@ -82,6 +76,13 @@ export async function executeRenderJob(job: RenderJob): Promise<RenderJob> {
     if (!post || !version) {
       throw new Error("Content post or version not found for render job.");
     }
+
+    const {
+      renderReelToMp4,
+      renderSlidesToPngs,
+      resolveBinary,
+      uploadRenderedFile,
+    } = await import("@workspace/media-renderer");
 
     if (post.format === "reel" && resolveBinary("ffmpeg") === "ffmpeg") {
       throw new Error(
