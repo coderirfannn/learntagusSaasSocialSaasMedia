@@ -12,6 +12,7 @@ import {
 } from "@workspace/db";
 import { createSignedAssetUrl } from "@workspace/media-renderer/storage";
 import { requireAuth, requireRole } from "../middlewares/auth";
+import { executeRenderJob } from "../lib/render-service";
 
 const router: IRouter = Router();
 
@@ -115,6 +116,13 @@ router.post(
         .update(contentPostsTable)
         .set({ status: "rendering", updatedAt: new Date() })
         .where(eq(contentPostsTable.id, post.id));
+
+      if (process.env["VERCEL"] === "1") {
+        // Vercel Serverless cannot keep detached child processes alive or run pnpm/tsx
+        const finished = await executeRenderJob(job);
+        res.status(finished.status === "failed" ? 422 : 200).json(serializeRenderJob(finished));
+        return;
+      }
 
       // Dispatch to isolated out-of-process worker (Rule 6: no heavy rendering in HTTP handlers)
       spawnIsolatedRenderWorker(job.id);
