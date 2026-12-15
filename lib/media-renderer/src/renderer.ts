@@ -332,7 +332,7 @@ export async function renderReelToMp4(params: {
       "-i",
       `aevalsrc=0.022*sin(2*PI*220*t)+0.015*sin(2*PI*277.18*t)+0.012*sin(2*PI*329.63*t):s=44100:c=stereo:d=${totalDurationSec.toFixed(2)}`,
       "-vf",
-      "fps=30,format=yuv420p",
+      "fps=15,format=yuv420p",
       "-c:v",
       "libx264",
       "-preset",

@@ -6,6 +6,17 @@ import { processRenderJobById } from "./index";
 const PORT = Number(process.env["PORT"] || "8080");
 const WORKER_SECRET = process.env["RENDER_WORKER_SECRET"]?.trim() || "";
 
+let renderQueue: Promise<void> = Promise.resolve();
+
+function enqueueRenderJob(jobId: string): void {
+  renderQueue = renderQueue
+    .then(() => processRenderJobById(jobId))
+    .then(() => undefined)
+    .catch((err) => {
+      console.error(`[media-rendering-server] Error processing job ${jobId}:`, err);
+    });
+}
+
 function isAuthorized(authHeader: string | undefined): boolean {
   if (!WORKER_SECRET || !authHeader?.startsWith("Bearer ")) {
     return false;
@@ -72,12 +83,10 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // Acknowledge immediately and process in isolated worker process
+    // Acknowledge immediately and process sequentially in isolated worker process
     sendJson(res, 202, { accepted: true, jobId });
 
-    void processRenderJobById(jobId).catch((err) => {
-      console.error(`[media-rendering-server] Error processing job ${jobId}:`, err);
-    });
+    enqueueRenderJob(jobId);
     return;
   }
 
