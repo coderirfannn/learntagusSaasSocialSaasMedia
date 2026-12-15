@@ -8,6 +8,34 @@ import {
 export const ACCESS_COOKIE_NAME = "lt_access_token";
 export const REFRESH_COOKIE_NAME = "lt_refresh_token";
 
+const AUTH_CACHE_TTL_MS = 30_000;
+const AUTH_CACHE_MAX_ENTRIES = 200;
+const authContextCache = new Map<
+  string,
+  { ctx: AuthenticatedRequestContext; expiresAt: number }
+>();
+
+function getCachedAuth(token: string): AuthenticatedRequestContext | null {
+  const entry = authContextCache.get(token);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    authContextCache.delete(token);
+    return null;
+  }
+  return entry.ctx;
+}
+
+function setCachedAuth(token: string, ctx: AuthenticatedRequestContext): void {
+  if (authContextCache.size >= AUTH_CACHE_MAX_ENTRIES) {
+    const firstKey = authContextCache.keys().next().value;
+    if (firstKey) authContextCache.delete(firstKey);
+  }
+  authContextCache.set(token, {
+    ctx,
+    expiresAt: Date.now() + AUTH_CACHE_TTL_MS,
+  });
+}
+
 export interface AuthenticatedRequestContext {
   user: {
     id: string;
@@ -82,6 +110,15 @@ export async function requireAuth(
         : null;
 
     let token = bearerToken || cookieAccessToken;
+    if (token) {
+      const cached = getCachedAuth(token);
+      if (cached) {
+        req.auth = cached;
+        next();
+        return;
+      }
+    }
+
     let supaUser = null;
 
     if (token) {
@@ -125,7 +162,7 @@ export async function requireAuth(
       supaUser.email,
     );
 
-    req.auth = {
+    const ctx: AuthenticatedRequestContext = {
       user: {
         id: supaUser.id,
         email: supaUser.email,
@@ -134,6 +171,10 @@ export async function requireAuth(
       workspace,
       role,
     };
+    if (token) {
+      setCachedAuth(token, ctx);
+    }
+    req.auth = ctx;
 
     next();
   } catch (err) {

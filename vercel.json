@@ -3,6 +3,7 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm --filter @workspace/api-server run build && pnpm --filter @workspace/web run build",
   "outputDirectory": "artifacts/web/dist/public",
+  "regions": ["sin1"],
   "functions": {
     "api/index.mjs": {
       "includeFiles": "artifacts/api-server/dist/**"
