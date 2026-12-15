@@ -5,16 +5,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
 
-RUN corepack enable
+RUN npm install -g pnpm@10.28.0
 
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY lib ./lib
-COPY scripts/package.json ./scripts/package.json
-COPY workers/media-rendering ./workers/media-rendering
+COPY . .
 
-RUN pnpm install --frozen-lockfile --filter @workspace/scripts --filter @workspace/db --filter @workspace/content-schemas --filter @workspace/media-renderer
+RUN pnpm install --frozen-lockfile --filter @workspace/scripts...
 
 EXPOSE 8080
 

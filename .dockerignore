@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+.vercel
+.conversation
+node_modules
+**/node_modules
+**/dist
+docs
+supabase
+workflows
