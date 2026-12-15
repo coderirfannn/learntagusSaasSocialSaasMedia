@@ -86,19 +86,55 @@ export async function sha256File(filePath: string): Promise<string> {
   return crypto.createHash("sha256").update(buf).digest("hex");
 }
 
+let cachedFontFiles: string[] | null = null;
+
+function resolveBundledFontFiles(): string[] {
+  if (cachedFontFiles) return cachedFontFiles;
+  const candidateDirs = [
+    path.resolve(import.meta.dirname, "fonts"),
+    path.resolve(import.meta.dirname, "../fonts"),
+    path.resolve(import.meta.dirname, "../../artifacts/api-server/dist/fonts"),
+    path.resolve(import.meta.dirname, "../../artifacts/api-server/fonts"),
+    path.resolve(process.cwd(), "artifacts/api-server/dist/fonts"),
+    path.resolve(process.cwd(), "artifacts/api-server/fonts"),
+    path.resolve(process.cwd(), "dist/fonts"),
+    path.resolve(process.cwd(), "fonts"),
+  ];
+
+  const found: string[] = [];
+  for (const dir of candidateDirs) {
+    try {
+      const entries = fsSync.readdirSync(dir);
+      for (const entry of entries) {
+        if (entry.toLowerCase().endsWith(".ttf") || entry.toLowerCase().endsWith(".otf")) {
+          found.push(path.join(dir, entry));
+        }
+      }
+      if (found.length > 0) break;
+    } catch {
+      // keep searching
+    }
+  }
+
+  cachedFontFiles = found;
+  return found;
+}
+
 export async function rasterizeSvgToPng(
   svgContent: string,
   outputPngPath: string,
   width: number,
   _height: number,
 ): Promise<void> {
+  const fontFiles = resolveBundledFontFiles();
   const resvg = new Resvg(svgContent, {
     fitTo: {
       mode: "width",
       value: width,
     },
     font: {
-      loadSystemFonts: true,
+      fontFiles,
+      loadSystemFonts: fontFiles.length === 0,
       defaultFontFamily: "DejaVu Sans",
       sansSerifFamily: "DejaVu Sans",
       monospaceFamily: "DejaVu Sans Mono",
