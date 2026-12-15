@@ -18,10 +18,11 @@ import TopicsPage from '@/pages/topics';
 import StudioPage from '@/pages/studio';
 import ApprovalsPage from '@/pages/approvals';
 import PublishingPage from '@/pages/publishing';
+import AnalyticsPage from '@/pages/analytics';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 15000 } } });
 
-const PROTECTED = [/^\/$/, /^\/automation$/, /^\/settings$/, /^\/topics$/, /^\/studio$/, /^\/approvals$/, /^\/publishing$/, /^\/modules\/[^/]+$/];
+const PROTECTED = [/^\/$/, /^\/automation$/, /^\/settings$/, /^\/topics$/, /^\/studio$/, /^\/approvals$/, /^\/publishing$/, /^\/analytics$/, /^\/modules\/[^/]+$/];
 
 function Splash() {
   return (
@@ -70,6 +71,8 @@ function Router() {
           <Route path="/studio" component={StudioPage} />
           <Route path="/approvals" component={ApprovalsPage} />
           <Route path="/publishing" component={PublishingPage} />
+          <Route path="/analytics" component={AnalyticsPage} />
+          <Route path="/modules/analytics" component={AnalyticsPage} />
           <Route path="/modules/publishing" component={PublishingPage} />
           <Route path="/modules/approval-center" component={ApprovalsPage} />
           <Route path="/modules/content-studio" component={StudioPage} />

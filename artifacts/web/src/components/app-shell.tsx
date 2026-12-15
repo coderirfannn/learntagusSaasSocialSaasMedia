@@ -83,7 +83,7 @@ export function AppShell({ session, children }: { session: CurrentSessionRespons
         </nav>
         <div className="eyebrow px-2.5 mt-7 mb-2">Pipeline · Phase 7</div>
         <nav className="space-y-0.5">
-          {moduleNav.map((m) => <NavItem key={m.key} href={`/modules/${m.key}`} label={m.label} icon={m.icon} active={location === `/modules/${m.key}`} onNav={() => setOpen(false)} muted />)}
+          {moduleNav.map((m) => <NavItem key={m.key} href={`/${m.key}`} label={m.label} icon={m.icon} active={location === `/${m.key}` || location === `/modules/${m.key}`} onNav={() => setOpen(false)} />)}
         </nav>
       </div>
       <div className="mt-auto border-t border-sidebar-border px-4 py-4 space-y-3">
