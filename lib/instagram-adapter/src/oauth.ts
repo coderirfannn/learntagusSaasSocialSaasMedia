@@ -171,6 +171,7 @@ export interface ResolvedInstagramAccount {
 
 export async function resolveInstagramBusinessAccount(
   accessToken: string,
+  appCreds?: { appId: string; appSecret: string },
 ): Promise<ResolvedInstagramAccount> {
   type IgNode = {
     id: string;
@@ -253,6 +254,110 @@ export async function resolveInstagramBusinessAccount(
           : "MEDIA_CREATOR",
         profilePictureUrl: ig.profile_picture_url ?? null,
       };
+    }
+  }
+
+  // Fallback 2: Use debug_token granular_scopes target_ids (handles Meta Business Portfolio / Unified Login where /me/accounts is empty)
+  if (appCreds) {
+    const debugUrl = new URL(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/debug_token`,
+    );
+    debugUrl.searchParams.set("input_token", accessToken);
+    debugUrl.searchParams.set(
+      "access_token",
+      `${appCreds.appId}|${appCreds.appSecret}`,
+    );
+
+    const debugRes = await fetch(debugUrl.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    if (debugRes.ok) {
+      const debugJson = (await debugRes.json()) as {
+        data?: {
+          granular_scopes?: Array<{
+            scope?: string;
+            target_ids?: string[];
+          }>;
+        };
+      };
+      const scopes = debugJson.data?.granular_scopes ?? [];
+      const igTargetIds = new Set<string>();
+      const pageTargetIds = new Set<string>();
+
+      for (const s of scopes) {
+        const ids = s.target_ids ?? [];
+        if (
+          s.scope === "instagram_basic" ||
+          s.scope === "instagram_content_publish" ||
+          s.scope === "instagram_manage_insights"
+        ) {
+          ids.forEach((id) => igTargetIds.add(id));
+        } else if (
+          s.scope === "pages_show_list" ||
+          s.scope === "pages_read_engagement"
+        ) {
+          ids.forEach((id) => pageTargetIds.add(id));
+        }
+      }
+
+      const firstPageId = [...pageTargetIds][0] ?? "";
+
+      for (const igId of igTargetIds) {
+        const igUrl = new URL(
+          `https://graph.facebook.com/${META_GRAPH_VERSION}/${igId}`,
+        );
+        igUrl.searchParams.set("fields", "id,username,profile_picture_url");
+        igUrl.searchParams.set("access_token", accessToken);
+        const igRes = await fetch(igUrl.toString(), {
+          method: "GET",
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (igRes.ok) {
+          const igData = (await igRes.json()) as IgNode;
+          if (igData.id) {
+            return {
+              externalAccountId: igData.id,
+              facebookPageId: firstPageId,
+              username: igData.username ?? `ig_${igData.id}`,
+              accountType: "BUSINESS",
+              profilePictureUrl: igData.profile_picture_url ?? null,
+            };
+          }
+        }
+      }
+
+      for (const pageId of pageTargetIds) {
+        const pUrl = new URL(
+          `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}`,
+        );
+        pUrl.searchParams.set(
+          "fields",
+          "id,name,instagram_business_account{id,username,profile_picture_url},connected_instagram_account{id,username,profile_picture_url}",
+        );
+        pUrl.searchParams.set("access_token", accessToken);
+        const pRes = await fetch(pUrl.toString(), {
+          method: "GET",
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (pRes.ok) {
+          const pData = (await pRes.json()) as PageNode;
+          const ig =
+            pData.instagram_business_account ?? pData.connected_instagram_account;
+          if (ig?.id) {
+            return {
+              externalAccountId: ig.id,
+              facebookPageId: pageId,
+              username: ig.username ?? `ig_${ig.id}`,
+              accountType: pData.instagram_business_account?.id
+                ? "BUSINESS"
+                : "MEDIA_CREATOR",
+              profilePictureUrl: ig.profile_picture_url ?? null,
+            };
+          }
+        }
+      }
     }
   }
 

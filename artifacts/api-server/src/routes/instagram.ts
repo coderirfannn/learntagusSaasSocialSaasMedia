@@ -188,6 +188,7 @@ router.get("/integrations/instagram/callback", async (req, res) => {
 
     const igAccount = await resolveInstagramBusinessAccount(
       tokenResult.accessToken,
+      { appId: config.appId, appSecret: config.appSecret },
     );
     const encrypted = encryptSecretToken(tokenResult.accessToken);
 
