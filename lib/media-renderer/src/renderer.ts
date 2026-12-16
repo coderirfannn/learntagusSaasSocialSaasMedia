@@ -15,6 +15,7 @@ import {
   renderReelSceneSvg,
   renderSlideSvg,
 } from "./svg-templates";
+import { generateReelVoiceover } from "./tts";
 
 const execFileAsync = promisify(execFile);
 
@@ -261,10 +262,26 @@ export async function renderReelToMp4(params: {
     throw new Error("Cannot render Reel: no scenes found in content version.");
   }
 
-  const totalDurationMs = sorted.reduce((acc, s) => acc + s.durationMs, 0);
-  const totalDurationSec = Math.max(5, totalDurationMs / 1000);
+  const ffmpegBin = resolveBinary("ffmpeg");
+  const ffprobeBin = resolveBinary("ffprobe");
 
-  // 1. Render Cover PNG (1080x1920)
+  // 1. Optional ElevenLabs TTS voiceover (aligns scene durations to spoken audio)
+  const voiceover = await generateReelVoiceover({
+    scenes: sorted.map((s) => ({
+      narrationText: s.narrationText,
+      durationMs: s.durationMs,
+    })),
+    outDir: params.outDir,
+    ffmpegBin,
+    ffprobeBin,
+  });
+
+  const totalDurationMs = sorted.reduce((acc, s) => acc + s.durationMs, 0);
+  const totalDurationSec = voiceover
+    ? Math.max(5, voiceover.totalDurationSec)
+    : Math.max(5, totalDurationMs / 1000);
+
+  // 2. Render Cover PNG (1080x1920)
   const coverFileName = "reel-cover.png";
   const coverPath = path.join(params.outDir, coverFileName);
   const coverSvg = renderReelCoverSvg({
@@ -280,7 +297,7 @@ export async function renderReelToMp4(params: {
     sha256File(coverPath),
   ]);
 
-  // 2. Render each scene frame (1080x1920)
+  // 3. Render each scene frame (1080x1920)
   const scenePaths: Array<{ filePath: string; durationSec: number }> = [];
   for (let i = 0; i < sorted.length; i++) {
     const scene = sorted[i]!;
@@ -297,11 +314,13 @@ export async function renderReelToMp4(params: {
     await rasterizeSvgToPng(svg, sceneFile, 1080, 1920);
     scenePaths.push({
       filePath: sceneFile,
-      durationSec: Math.max(1.5, scene.durationMs / 1000),
+      durationSec:
+        voiceover?.sceneDurationsSec[i] ??
+        Math.max(1.5, scene.durationMs / 1000),
     });
   }
 
-  // 3. Build FFmpeg concat demuxer script
+  // 4. Build FFmpeg concat demuxer script
   const concatLines: string[] = [];
   for (const sp of scenePaths) {
     concatLines.push(`file '${sp.filePath.replace(/'/g, "'\\''")}'`);
@@ -313,12 +332,21 @@ export async function renderReelToMp4(params: {
   const concatPath = path.join(params.outDir, "scenes.txt");
   await fs.writeFile(concatPath, concatLines.join("\n") + "\n", "utf8");
 
-  // 4. Encode Instagram-compliant 1080x1920 H.264 + original synthesized AAC audio bed
+  // 5. Encode Instagram-compliant 1080x1920 H.264 + ElevenLabs voiceover (or synthesized chord fallback)
   const videoFileName = "reel.mp4";
   const videoPath = path.join(params.outDir, videoFileName);
 
+  const audioInputs = voiceover
+    ? ["-i", voiceover.voiceoverPath]
+    : [
+        "-f",
+        "lavfi",
+        "-i",
+        `aevalsrc=0.022*sin(2*PI*220*t)+0.015*sin(2*PI*277.18*t)+0.012*sin(2*PI*329.63*t):s=44100:c=stereo:d=${totalDurationSec.toFixed(2)}`,
+      ];
+
   await execFileAsync(
-    resolveBinary("ffmpeg"),
+    ffmpegBin,
     [
       "-y",
       "-f",
@@ -327,10 +355,7 @@ export async function renderReelToMp4(params: {
       "0",
       "-i",
       concatPath,
-      "-f",
-      "lavfi",
-      "-i",
-      `aevalsrc=0.022*sin(2*PI*220*t)+0.015*sin(2*PI*277.18*t)+0.012*sin(2*PI*329.63*t):s=44100:c=stereo:d=${totalDurationSec.toFixed(2)}`,
+      ...audioInputs,
       "-vf",
       "fps=15,format=yuv420p",
       "-c:v",
@@ -375,7 +400,8 @@ export async function renderReelToMp4(params: {
       sha256Checksum: videoChecksum,
       licenseMetadata: {
         template: "learntagus-vertical-v1",
-        audioOrigin: "synthesized_original_sine_chord",
+        audioOrigin: voiceover ? "elevenlabs_tts" : "synthesized_original_sine_chord",
+        ...(voiceover ? { voiceId: voiceover.voiceId, ttsModel: voiceover.modelId } : {}),
         license: "royalty_free_original",
       },
     },
