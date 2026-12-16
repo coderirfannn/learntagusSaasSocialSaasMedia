@@ -16,10 +16,19 @@ router.get("/healthz", async (_req, res) => {
     ? "configured"
     : "missing_config";
 
+  const aiConfigured = Boolean(
+    process.env["GEMINI_API_KEY"]?.trim() ||
+      process.env["AI_API_KEY"]?.trim() ||
+      process.env["OPENAI_API_KEY"]?.trim() ||
+      process.env["ANTHROPIC_API_KEY"]?.trim() ||
+      process.env["OPENROUTER_API_KEY"]?.trim(),
+  );
+
   res.json({
     status: dbStatus === "ok" ? "ok" : "degraded",
     database: dbStatus,
     supabaseAuth: supabaseAuthStatus,
+    aiConfigured,
     timestamp: new Date().toISOString(),
   });
 });
