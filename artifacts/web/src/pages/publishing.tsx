@@ -28,8 +28,25 @@ const OUTCOME: Record<PublishingAttemptRecordOutcome, { label: string; cls: stri
   timeout_ambiguous: { label: "Timeout / ambiguous", cls: "bg-secondary text-foreground border-border", dot: "bg-foreground" },
 };
 
-function istToday() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+function defaultIstSlot(): { date: string; time: string } {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const target = hour >= 19 ? new Date(now.getTime() + 24 * 60 * 60 * 1000) : now;
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(target);
+  return { date, time: `${pad2(19)}:${pad2(0)}` };
 }
 
 function useRefresh() {
@@ -52,6 +69,10 @@ export default function PublishingPage() {
   const { toast } = useToast();
   const items = jobs.data ?? [];
   const activeId = selected ?? items[0]?.id ?? null;
+  const dueCount = useMemo(() => {
+    const now = Date.now();
+    return items.filter((j) => (j.status === "scheduled" || j.status === "queued") && new Date(j.scheduledFor).getTime() <= now).length;
+  }, [items]);
 
   const runDue = () => processDue.mutate(undefined, {
     onSuccess: (r) => { refresh(activeId ?? undefined); toast({ title: `${r.processedCount} due job${r.processedCount === 1 ? "" : "s"} processed`, description: r.results.map((x) => `${x.jobId.slice(0, 8)}: ${humanize(x.finalStatus)}`).join(" · ") || "Nothing was due." }); },
@@ -70,6 +91,26 @@ export default function PublishingPage() {
         } />
 
       <Composer onScheduled={(id) => { setFilter("all"); setSelected(id); }} />
+
+      {dueCount > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-amber/35 bg-brand-amber/8 px-4 py-3 text-[13px]">
+          <div className="flex items-center gap-2.5">
+            <CalendarClock className="h-4 w-4 text-brand-amber shrink-0" />
+            <span>
+              <strong>{dueCount}</strong> scheduled {dueCount === 1 ? "post is" : "posts are"} past due. Auto-cron runs daily at 11:30 AM IST — run now to publish immediately.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={processDue.isPending}
+            onClick={runDue}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-foreground text-background text-[12px] font-medium hover:bg-foreground/90 disabled:opacity-50"
+          >
+            {processDue.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />}
+            Publish Due Now
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5 mb-5 mt-8 fade-up" role="tablist">
         {FILTERS.map((f) => (
@@ -144,10 +185,11 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
   const approved = useListApprovalQueue({ status: "approved" }, { query: { queryKey: getListApprovalQueueQueryKey({ status: "approved" }) } });
   const ig = useGetInstagramIntegrationStatus({ query: { queryKey: getGetInstagramIntegrationStatusQueryKey() } });
   const schedule = useSchedulePublishingJob();
+  const initialSlot = useMemo(() => defaultIstSlot(), []);
   const [postId, setPostId] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [date, setDate] = useState(istToday());
-  const [time, setTime] = useState(`${pad2(19)}:${pad2(0)}`);
+  const [date, setDate] = useState(initialSlot.date);
+  const [time, setTime] = useState(initialSlot.time);
 
   const accounts = (ig.data?.accounts ?? []).filter((a) => a.connectionStatus === "connected" || a.connectionStatus === "expiring_soon");
   const posts = approved.data ?? [];

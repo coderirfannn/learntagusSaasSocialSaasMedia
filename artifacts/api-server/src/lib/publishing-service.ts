@@ -375,7 +375,10 @@ export async function scheduleApprovedPost(params: {
   if (!account) {
     throw new Error("Selected Instagram account not found in this workspace.");
   }
-  if (account.connectionStatus !== "connected") {
+  if (
+    account.connectionStatus !== "connected" &&
+    account.connectionStatus !== "expiring_soon"
+  ) {
     throw new Error(
       `Instagram account @${account.username} is ${account.connectionStatus}. Reconnect in Settings first.`,
     );
