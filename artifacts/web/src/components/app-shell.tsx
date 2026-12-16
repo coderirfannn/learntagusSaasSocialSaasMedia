@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,13 +8,13 @@ import { cn } from "@/lib/utils";
 import { Dot } from "@/components/kit";
 
 const primary = [
-  { href: "/", label: "Dashboard", icon: LayoutGrid },
-  { href: "/automation", label: "Automation", icon: Workflow },
-  { href: "/topics", label: "Topic Research", icon: Search },
-  { href: "/studio", label: "Content Studio", icon: PenLine },
-  { href: "/approvals", label: "Approval Center", icon: CheckSquare },
-  { href: "/publishing", label: "Publishing", icon: Send },
-  { href: "/settings", label: "Brand & Settings", icon: Settings2 },
+  { href: "/", label: "Dashboard", icon: LayoutGrid, aliases: [] as string[] },
+  { href: "/automation", label: "Automation", icon: Workflow, aliases: [] as string[] },
+  { href: "/topics", label: "Topic Research", icon: Search, aliases: ["/modules/topic-research"] },
+  { href: "/studio", label: "Content Studio", icon: PenLine, aliases: ["/modules/content-studio"] },
+  { href: "/approvals", label: "Approval Center", icon: CheckSquare, aliases: ["/modules/approval-center"] },
+  { href: "/publishing", label: "Publishing", icon: Send, aliases: ["/modules/publishing"] },
+  { href: "/settings", label: "Brand & Settings", icon: Settings2, aliases: [] as string[] },
 ];
 export const moduleNav = [
   { key: "analytics", label: "Analytics", icon: BarChart3 },
@@ -37,7 +37,9 @@ export function Wordmark({ className }: { className?: string }) {
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const isDark = mounted && resolvedTheme === "dark";
   return (
     <button
       type="button"
@@ -47,7 +49,7 @@ export function ThemeToggle() {
       className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-medium text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/70 transition-colors"
     >
       {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-      <span>{isDark ? "Light" : "Dark"}</span>
+      <span>{mounted ? (isDark ? "Light" : "Dark") : "Theme"}</span>
     </button>
   );
 }
@@ -90,21 +92,34 @@ export function AppShell({ session, children }: { session: CurrentSessionRespons
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="px-4 pt-5 pb-6"><Wordmark /></div>
-      <div className="px-3">
+      <div className="px-4 pt-5 pb-5 shrink-0">
+        <Link href="/" onClick={() => setOpen(false)} className="inline-block">
+          <Wordmark />
+        </Link>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-4">
         <div className="rounded-lg border border-sidebar-border bg-background px-3 py-2.5 mb-5">
           <div className="text-[12.5px] font-medium truncate" data-testid="text-workspace-name">{session.workspace.name}</div>
           <div className="font-mono text-[10.5px] text-muted-foreground mt-0.5">{session.workspace.timezone} · {session.workspace.role}</div>
         </div>
         <nav className="space-y-0.5">
-          {primary.map((n) => <NavItem key={n.href} {...n} active={location === n.href} onNav={() => setOpen(false)} />)}
+          {primary.map((n) => (
+            <NavItem
+              key={n.href}
+              href={n.href}
+              label={n.label}
+              icon={n.icon}
+              active={location === n.href || n.aliases.includes(location)}
+              onNav={() => setOpen(false)}
+            />
+          ))}
         </nav>
-        <div className="eyebrow px-2.5 mt-7 mb-2">Pipeline · Phase 7</div>
+        <div className="eyebrow px-2.5 mt-7 mb-2">Insights</div>
         <nav className="space-y-0.5">
           {moduleNav.map((m) => <NavItem key={m.key} href={`/${m.key}`} label={m.label} icon={m.icon} active={location === `/${m.key}` || location === `/modules/${m.key}`} onNav={() => setOpen(false)} />)}
         </nav>
       </div>
-      <div className="mt-auto border-t border-sidebar-border px-4 py-4 space-y-3">
+      <div className="mt-auto shrink-0 border-t border-sidebar-border px-4 py-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <HealthIndicator compact />
           <ThemeToggle />
