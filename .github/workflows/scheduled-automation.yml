@@ -7,6 +7,13 @@ on:
   workflow_dispatch:
 
 jobs:
+  render-worker-keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake Render media worker (/healthz)
+        if: ${{ vars.RENDER_WORKER_URL != '' }}
+        run: curl -fsSL --max-time 60 "${{ vars.RENDER_WORKER_URL }}/healthz" || true
+
   publishing-sweep:
     runs-on: ubuntu-latest
     steps:

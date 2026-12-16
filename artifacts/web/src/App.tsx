@@ -20,6 +20,8 @@ const StudioPage = lazy(() => import('@/pages/studio'));
 const ApprovalsPage = lazy(() => import('@/pages/approvals'));
 const PublishingPage = lazy(() => import('@/pages/publishing'));
 const AnalyticsPage = lazy(() => import('@/pages/analytics'));
+const PrivacyPage = lazy(() => import('@/pages/privacy'));
+const TermsPage = lazy(() => import('@/pages/terms'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 30000 } } });
 
@@ -66,6 +68,8 @@ function Router() {
         <Suspense fallback={<div className="py-12 grid place-items-center"><Bone className="h-1.5 w-32" /></div>}>
           <Switch>
             <Route path="/login" component={LoginPage} />
+            <Route path="/privacy" component={PrivacyPage} />
+            <Route path="/terms" component={TermsPage} />
             <Route path="/" component={Dashboard} />
             <Route path="/automation" component={AutomationPage} />
             <Route path="/settings" component={SettingsPage} />

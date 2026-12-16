@@ -128,7 +128,7 @@ router.post(
               ...(workerSecret ? { Authorization: `Bearer ${workerSecret}` } : {}),
             },
             body: JSON.stringify({ jobId: job.id }),
-            signal: AbortSignal.timeout(10_000),
+            signal: AbortSignal.timeout(55_000),
           });
           if (!dispatchRes.ok) {
             const errBody = await dispatchRes.text().catch(() => "");

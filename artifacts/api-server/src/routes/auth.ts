@@ -160,6 +160,36 @@ router.post("/auth/login", authRateLimit(25, 60_000), async (req, res) => {
   }
 });
 
+router.post("/auth/forgot-password", authRateLimit(10, 60_000), async (req, res) => {
+  const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+  if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+    res.status(400).json({
+      error: "Please provide a valid email address.",
+      code: "VALIDATION_ERROR",
+    });
+    return;
+  }
+
+  try {
+    const supabase = getSupabaseAnonClient();
+    const host = req.get("x-forwarded-host") || req.get("host");
+    const proto = req.get("x-forwarded-proto") || "https";
+    const redirectTo = host ? `${proto}://${host}/login` : undefined;
+    await supabase.auth.resetPasswordForEmail(
+      rawEmail,
+      redirectTo ? { redirectTo } : undefined,
+    );
+  } catch (err) {
+    req.log.warn({ err }, "Forgot password email trigger failed");
+  }
+
+  // Always return a generic 200 to prevent email enumeration
+  res.json({
+    ok: true,
+    message: "If an account exists for that email, a password reset link has been sent.",
+  });
+});
+
 router.post("/auth/logout", (_req, res) => {
   clearAuthCookies(res);
   res.json({ ok: true });

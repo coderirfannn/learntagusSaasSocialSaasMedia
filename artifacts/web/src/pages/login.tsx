@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, MailCheck } from "lucide-react";
 import { useAuthLogin, useAuthSignup, getGetCurrentSessionQueryKey } from "@workspace/api-client-react";
@@ -10,17 +10,18 @@ import { cn } from "@/lib/utils";
 const field = "w-full h-10 rounded-lg border border-input bg-background px-3 text-[14px] text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-foreground focus:ring-2 focus:ring-foreground/10 transition";
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resetPending, setResetPending] = useState(false);
   const [, setLocation] = useLocation();
   const qc = useQueryClient();
   const login = useAuthLogin();
   const signup = useAuthSignup();
-  const pending = login.isPending || signup.isPending;
+  const pending = login.isPending || signup.isPending || resetPending;
 
   const onDone = async (authenticated: boolean, confirmationRequired: boolean, message?: string | null) => {
     if (confirmationRequired || !authenticated) {
@@ -32,9 +33,28 @@ export default function LoginPage() {
     setLocation("/");
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null); setNotice(null);
+    if (mode === "reset") {
+      setResetPending(true);
+      try {
+        const res = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+        if (!res.ok) throw new Error(body.error || "Failed to send reset link.");
+        setNotice(body.message || "If an account exists for that email, a password reset link has been sent.");
+        setMode("signin");
+      } catch (err) {
+        setError(apiErrorMessage(err, "Could not send password reset email."));
+      } finally {
+        setResetPending(false);
+      }
+      return;
+    }
     if (mode === "signup" && password.length < 8) { setError("Password must be at least 8 characters."); return; }
     if (mode === "signin") {
       login.mutate({ data: { email, password } }, {
@@ -55,10 +75,16 @@ export default function LoginPage() {
         <Wordmark />
         <div className="flex-1 flex items-center">
           <div className="w-full max-w-[380px] fade-up">
-            <div className="eyebrow mb-3">{mode === "signin" ? "Sign in" : "Create account"}</div>
-            <h1 className="text-[30px] leading-[1.1] font-semibold">{mode === "signin" ? "Back to the control room." : "Open your editorial desk."}</h1>
+            <div className="eyebrow mb-3">{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Reset password"}</div>
+            <h1 className="text-[30px] leading-[1.1] font-semibold">
+              {mode === "signin" ? "Back to the control room." : mode === "signup" ? "Open your editorial desk." : "Recover your access."}
+            </h1>
             <p className="mt-2.5 text-[14px] text-muted-foreground">
-              {mode === "signin" ? "Every post is drafted, reviewed and approved here before it reaches the feed." : "One workspace for the Learntagus Instagram pipeline, run on IST."}
+              {mode === "signin"
+                ? "Every post is drafted, reviewed and approved here before it reaches the feed."
+                : mode === "signup"
+                  ? "One workspace for your Instagram content pipeline, run on IST."
+                  : "Enter your work email and we will send a password reset link."}
             </p>
 
             <div className="mt-7 grid grid-cols-2 rounded-lg bg-secondary p-1 text-[13px]">
@@ -88,21 +114,41 @@ export default function LoginPage() {
                 <span className="text-[12.5px] font-medium">Work email</span>
                 <input data-testid="input-email" type="email" required autoComplete="email" className={cn(field, "mt-1.5")} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@learntagus.com" />
               </label>
-              <label className="block">
-                <span className="text-[12.5px] font-medium">Password</span>
-                <input data-testid="input-password" type="password" required autoComplete={mode === "signin" ? "current-password" : "new-password"} className={cn(field, "mt-1.5")} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === "signup" ? "At least 8 characters" : ""} />
-              </label>
+              {mode !== "reset" && (
+                <label className="block">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12.5px] font-medium">Password</span>
+                    {mode === "signin" && (
+                      <button type="button" onClick={() => { setMode("reset"); setError(null); setNotice(null); }}
+                        className="text-[12px] text-muted-foreground hover:text-foreground underline">
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <input data-testid="input-password" type="password" required autoComplete={mode === "signin" ? "current-password" : "new-password"} className={cn(field, "mt-1.5")} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === "signup" ? "At least 8 characters" : ""} />
+                </label>
+              )}
               {error && <div data-testid="text-auth-error" className="text-[13px] text-brand-red">{error}</div>}
               <button data-testid="button-submit" disabled={pending} className="group w-full h-10 rounded-lg bg-foreground text-background text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:bg-foreground/90 disabled:opacity-60 transition">
-                {pending ? "Working…" : mode === "signin" ? "Sign in" : "Create account"}
+                {pending ? "Working…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
                 {!pending && <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
               </button>
+              {mode === "reset" && (
+                <button type="button" onClick={() => { setMode("signin"); setError(null); }}
+                  className="w-full text-center text-[12.5px] text-muted-foreground hover:text-foreground">
+                  Back to Sign in
+                </button>
+              )}
             </form>
           </div>
         </div>
-        <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
           <HealthIndicator />
-          <span className="font-mono">social.learntagus.com</span>
+          <div className="flex items-center gap-3">
+            <Link href="/privacy" className="hover:text-foreground underline">Privacy</Link>
+            <Link href="/terms" className="hover:text-foreground underline">Terms</Link>
+            <span className="font-mono">social.learntagus.com</span>
+          </div>
         </div>
       </div>
 
