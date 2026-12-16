@@ -58,7 +58,7 @@ export const DEFAULT_HASHTAGS = [
 ];
 
 export const DEFAULT_VOICE_GUIDELINES =
-  "Clear, rigorous, and practical engineering education. Explain core concepts from first principles with concrete examples, zero fluff, and an encouraging mentor tone tailored for Indian CS students and job seekers.";
+  "Natural, warm, and conversational Indian tech-mentor tone tailored for Indian CS students and job seekers. Write spoken narration as a real Indian engineer explaining concepts to a junior—clear, practical, first-principles, zero fluff, using relatable Indian placement/interview examples and natural spoken phrasing (light, natural Hinglish-friendly cadence without forced slang).";
 
 export const DEFAULT_TARGET_AUDIENCE =
   "College computer science students, placement aspirants, and early-career software developers in India learning programming, DSA, web development, and CS fundamentals.";
