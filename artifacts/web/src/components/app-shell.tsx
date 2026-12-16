@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
+import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, Workflow, Settings2, Search, PenLine, CheckSquare, Send, BarChart3, LogOut, Menu, X } from "lucide-react";
+import { LayoutGrid, Workflow, Settings2, Search, PenLine, CheckSquare, Send, BarChart3, LogOut, Menu, X, Sun, Moon } from "lucide-react";
 import { useAuthLogout, useHealthCheck, getHealthCheckQueryKey, type CurrentSessionResponse } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 import { Dot } from "@/components/kit";
@@ -31,6 +32,23 @@ export function Wordmark({ className }: { className?: string }) {
         <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Social Studio</div>
       </div>
     </div>
+  );
+}
+
+export function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+  return (
+    <button
+      type="button"
+      data-testid="button-theme-toggle"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-medium text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/70 transition-colors"
+    >
+      {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+      <span>{isDark ? "Light" : "Dark"}</span>
+    </button>
   );
 }
 
@@ -87,7 +105,10 @@ export function AppShell({ session, children }: { session: CurrentSessionRespons
         </nav>
       </div>
       <div className="mt-auto border-t border-sidebar-border px-4 py-4 space-y-3">
-        <HealthIndicator compact />
+        <div className="flex items-center justify-between gap-2">
+          <HealthIndicator compact />
+          <ThemeToggle />
+        </div>
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-full bg-secondary grid place-items-center text-[11px] font-semibold text-foreground">{initials}</div>
           <div className="min-w-0 flex-1">
@@ -108,7 +129,10 @@ export function AppShell({ session, children }: { session: CurrentSessionRespons
       <aside className="hidden md:block fixed inset-y-0 left-0 w-[248px] border-r border-sidebar-border bg-sidebar">{sidebar}</aside>
       <div className="md:hidden sticky top-0 z-30 flex items-center justify-between border-b border-border bg-background/95 backdrop-blur px-4 h-14">
         <Wordmark />
-        <button data-testid="button-menu" onClick={() => setOpen(true)} className="p-2 -mr-2"><Menu className="h-5 w-5" /></button>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <button data-testid="button-menu" onClick={() => setOpen(true)} className="p-2 -mr-2"><Menu className="h-5 w-5" /></button>
+        </div>
       </div>
       {open && (
         <div className="md:hidden fixed inset-0 z-40">
