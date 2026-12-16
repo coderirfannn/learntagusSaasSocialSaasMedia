@@ -27,13 +27,18 @@ import {
 } from "@workspace/db";
 import type { ContentSlideInput } from "@workspace/content-schemas";
 import {
+  normalizeReelAudioMode,
   renderReelToMp4,
   renderSlidesToPngs,
   uploadRenderedFile,
+  type ReelAudioMode,
   type RenderedArtifactFile,
 } from "@workspace/media-renderer";
 
-export async function processRenderJob(job: RenderJob): Promise<void> {
+export async function processRenderJob(
+  job: RenderJob,
+  audioMode?: ReelAudioMode,
+): Promise<void> {
   const [claimed] = await db
     .update(renderJobsTable)
     .set({
@@ -131,6 +136,7 @@ export async function processRenderJob(job: RenderJob): Promise<void> {
         brandName,
         pillar,
         outDir: tmpDir,
+        audioMode: normalizeReelAudioMode(audioMode),
       });
     } else {
       renderedFiles = await renderSlidesToPngs({
@@ -293,14 +299,17 @@ export async function processRenderJob(job: RenderJob): Promise<void> {
   }
 }
 
-export async function processRenderJobById(jobId: string): Promise<boolean> {
+export async function processRenderJobById(
+  jobId: string,
+  audioMode?: ReelAudioMode,
+): Promise<boolean> {
   const [job] = await db
     .select()
     .from(renderJobsTable)
     .where(eq(renderJobsTable.id, jobId))
     .limit(1);
   if (!job) return false;
-  await processRenderJob(job);
+  await processRenderJob(job, audioMode);
   return true;
 }
 

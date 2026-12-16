@@ -15,7 +15,7 @@ import {
   renderReelSceneSvg,
   renderSlideSvg,
 } from "./svg-templates";
-import { generateReelVoiceover } from "./tts";
+import { generateReelAudio, type ReelAudioMode } from "./tts";
 
 const execFileAsync = promisify(execFile);
 
@@ -256,6 +256,7 @@ export async function renderReelToMp4(params: {
   brandName: string;
   pillar: string;
   outDir: string;
+  audioMode?: ReelAudioMode;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.scenes].sort((a, b) => a.sceneIndex - b.sceneIndex);
   if (sorted.length === 0) {
@@ -265,20 +266,23 @@ export async function renderReelToMp4(params: {
   const ffmpegBin = resolveBinary("ffmpeg");
   const ffprobeBin = resolveBinary("ffprobe");
 
-  // 1. Optional ElevenLabs TTS voiceover (aligns scene durations to spoken audio)
-  const voiceover = await generateReelVoiceover({
+  // 1. Optional ElevenLabs audio (voiceover, background music, or both mixed)
+  const audioResult = await generateReelAudio({
+    mode: params.audioMode ?? "voiceover_music",
     scenes: sorted.map((s) => ({
       narrationText: s.narrationText,
       durationMs: s.durationMs,
     })),
+    pillar: params.pillar,
+    coverHeadline: params.coverHeadline,
     outDir: params.outDir,
     ffmpegBin,
     ffprobeBin,
   });
 
   const totalDurationMs = sorted.reduce((acc, s) => acc + s.durationMs, 0);
-  const totalDurationSec = voiceover
-    ? Math.max(5, voiceover.totalDurationSec)
+  const totalDurationSec = audioResult
+    ? Math.max(5, audioResult.totalDurationSec)
     : Math.max(5, totalDurationMs / 1000);
 
   // 2. Render Cover PNG (1080x1920)
@@ -315,7 +319,7 @@ export async function renderReelToMp4(params: {
     scenePaths.push({
       filePath: sceneFile,
       durationSec:
-        voiceover?.sceneDurationsSec[i] ??
+        audioResult?.sceneDurationsSec[i] ??
         Math.max(1.5, scene.durationMs / 1000),
     });
   }
@@ -336,8 +340,8 @@ export async function renderReelToMp4(params: {
   const videoFileName = "reel.mp4";
   const videoPath = path.join(params.outDir, videoFileName);
 
-  const audioInputs = voiceover
-    ? ["-i", voiceover.voiceoverPath]
+  const audioInputs = audioResult
+    ? ["-i", audioResult.audioPath]
     : [
         "-f",
         "lavfi",
@@ -400,8 +404,10 @@ export async function renderReelToMp4(params: {
       sha256Checksum: videoChecksum,
       licenseMetadata: {
         template: "learntagus-vertical-v1",
-        audioOrigin: voiceover ? "elevenlabs_tts" : "synthesized_original_sine_chord",
-        ...(voiceover ? { voiceId: voiceover.voiceId, ttsModel: voiceover.modelId } : {}),
+        audioOrigin: audioResult?.audioOrigin ?? "synthesized_original_sine_chord",
+        ...(audioResult?.voiceId
+          ? { voiceId: audioResult.voiceId, ttsModel: audioResult.ttsModel }
+          : {}),
         license: "royalty_free_original",
       },
     },

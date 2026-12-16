@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useGetContentPostAssets,
   getGetContentPostAssetsQueryKey,
-  useTriggerContentRender,
   getGetContentPostQueryKey,
   getListContentPostsQueryKey,
   type ContentPostSummaryFormat,
@@ -36,6 +35,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+type ReelAudioMode = "voiceover_music" | "voiceover" | "music";
+
 export function MediaPreviewPanel({
   postId,
   format,
@@ -44,6 +45,7 @@ export function MediaPreviewPanel({
 }: MediaPreviewPanelProps) {
   const queryClient = useQueryClient();
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [audioMode, setAudioMode] = useState<ReelAudioMode>("voiceover_music");
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const assetsQuery = useGetContentPostAssets(postId, {
@@ -57,25 +59,36 @@ export function MediaPreviewPanel({
     },
   });
 
-  const triggerRender = useTriggerContentRender({
-    mutation: {
-      onSuccess: () => {
-        setRenderError(null);
-        void queryClient.invalidateQueries({
-          queryKey: getGetContentPostAssetsQueryKey(postId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: getGetContentPostQueryKey(postId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: getListContentPostsQueryKey(),
-        });
-      },
-      onError: (err) => {
-        setRenderError(
-          err instanceof Error ? err.message : "Failed to queue render job.",
-        );
-      },
+  const triggerRender = useMutation({
+    mutationFn: async ({ id, mode }: { id: string; mode: ReelAudioMode }) => {
+      const res = await fetch(`/api/content/posts/${encodeURIComponent(id)}/render`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audioMode: mode }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Render failed (${res.status})`);
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setRenderError(null);
+      void queryClient.invalidateQueries({
+        queryKey: getGetContentPostAssetsQueryKey(postId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: getGetContentPostQueryKey(postId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: getListContentPostsQueryKey(),
+      });
+    },
+    onError: (err) => {
+      setRenderError(
+        err instanceof Error ? err.message : "Failed to queue render job.",
+      );
     },
   });
 
@@ -118,7 +131,37 @@ export function MediaPreviewPanel({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {format === "reel" && (
+            <div
+              className="inline-flex rounded-md border border-border bg-muted p-0.5 text-[11px]"
+              role="group"
+              aria-label="Reel audio mode"
+            >
+              {(
+                [
+                  ["voiceover_music", "Voice + Music"],
+                  ["voiceover", "Voice Only"],
+                  ["music", "Music Only"],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  disabled={isWorking}
+                  onClick={() => setAudioMode(mode)}
+                  className={`rounded px-2 py-1 font-medium transition ${
+                    audioMode === mode
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {latestJob && (
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium ${
@@ -144,7 +187,7 @@ export function MediaPreviewPanel({
             type="button"
             disabled={isWorking || hasUnsavedChanges}
             title={hasUnsavedChanges ? "Save your edits as a new version before rendering" : undefined}
-            onClick={() => triggerRender.mutate({ id: postId })}
+            onClick={() => triggerRender.mutate({ id: postId, mode: audioMode })}
             className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isWorking ? (

@@ -73,6 +73,16 @@ router.post(
       const auth = req.auth!;
       const postId = String(req.params["id"] ?? "");
 
+      const rawAudioMode =
+        (req.body as { audioMode?: unknown } | undefined)?.audioMode ??
+        req.query["audioMode"];
+      const audioMode =
+        rawAudioMode === "music" ||
+        rawAudioMode === "voiceover" ||
+        rawAudioMode === "voiceover_music"
+          ? rawAudioMode
+          : "voiceover_music";
+
       const [post] = await db
         .select()
         .from(contentPostsTable)
@@ -127,7 +137,7 @@ router.post(
               "Content-Type": "application/json",
               ...(workerSecret ? { Authorization: `Bearer ${workerSecret}` } : {}),
             },
-            body: JSON.stringify({ jobId: job.id }),
+            body: JSON.stringify({ jobId: job.id, audioMode }),
             signal: AbortSignal.timeout(55_000),
           });
           if (!dispatchRes.ok) {

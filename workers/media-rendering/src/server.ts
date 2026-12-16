@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import http from "node:http";
-import { resolveBinary } from "@workspace/media-renderer";
+import {
+  normalizeReelAudioMode,
+  resolveBinary,
+  type ReelAudioMode,
+} from "@workspace/media-renderer";
 import { processRenderJobById } from "./index";
 
 const PORT = Number(process.env["PORT"] || "8080");
@@ -8,9 +12,9 @@ const WORKER_SECRET = process.env["RENDER_WORKER_SECRET"]?.trim() || "";
 
 let renderQueue: Promise<void> = Promise.resolve();
 
-function enqueueRenderJob(jobId: string): void {
+function enqueueRenderJob(jobId: string, audioMode: ReelAudioMode): void {
   renderQueue = renderQueue
-    .then(() => processRenderJobById(jobId))
+    .then(() => processRenderJobById(jobId, audioMode))
     .then(() => undefined)
     .catch((err) => {
       console.error(`[media-rendering-server] Error processing job ${jobId}:`, err);
@@ -66,13 +70,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     let jobId = "";
+    let audioMode: ReelAudioMode = "voiceover_music";
     try {
       const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
         jobId?: unknown;
+        audioMode?: unknown;
       };
       if (typeof parsed.jobId === "string") {
         jobId = parsed.jobId.trim();
       }
+      audioMode = normalizeReelAudioMode(parsed.audioMode);
     } catch {
       sendJson(res, 400, { error: "Invalid JSON body" });
       return;
@@ -86,7 +93,7 @@ const server = http.createServer(async (req, res) => {
     // Acknowledge immediately and process sequentially in isolated worker process
     sendJson(res, 202, { accepted: true, jobId });
 
-    enqueueRenderJob(jobId);
+    enqueueRenderJob(jobId, audioMode);
     return;
   }
 
