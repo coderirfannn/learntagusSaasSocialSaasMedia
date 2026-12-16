@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { useListAutomationRuns, getListAutomationRunsQueryKey, useListAutomationEvents, getListAutomationEventsQueryKey, type ListAutomationEventsSeverity } from "@workspace/api-client-react";
 import { PageHeader, Panel, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
 import { RunsTable } from "@/components/runs-table";
@@ -19,7 +20,19 @@ export default function AutomationPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Telemetry" title="Automation" description="Every worker run and every event the pipeline emits, recorded as it happens. Refreshes every 30 seconds." />
+      <PageHeader eyebrow="Telemetry" title="Automation" description="Every worker run and every event the pipeline emits, recorded as it happens. Refreshes every 30 seconds."
+        right={
+          <button
+            type="button"
+            data-testid="button-refresh-automation"
+            onClick={() => { void runs.refetch(); void events.refetch(); }}
+            disabled={runs.isFetching || events.isFetching}
+            className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg border border-border text-[13px] font-medium hover:bg-secondary disabled:opacity-50 transition"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", (runs.isFetching || events.isFetching) && "animate-spin")} />
+            Refresh
+          </button>
+        } />
       <div className="space-y-5">
         <Panel title="Runs" eyebrow={runs.data ? `${runs.data.length} most recent` : "Workers"} testId="panel-runs">
           {runs.isLoading ? <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Bone key={i} className="h-9" />)}</div>

@@ -5,6 +5,7 @@ import {
   useListTopics, getListTopicsQueryKey, useGetTopicDetail, getGetTopicDetailQueryKey, useSubmitTopicFeedback,
   useTriggerResearchRun, useListResearchRuns, getListResearchRunsQueryKey, useListResearchSources, getListResearchSourcesQueryKey,
   useCreateResearchSource, useDeleteResearchSource, getGetDashboardSummaryQueryKey,
+  getListAutomationRunsQueryKey, getListAutomationEventsQueryKey,
   type ContentTopic, type ListTopicsParams, type ListTopicsStatus, type ListTopicsFormat, type TopicFeedbackInputAction, type ResearchSourceInputSourceType,
 } from "@workspace/api-client-react";
 import { PageHeader, Panel, StatusPill, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
@@ -37,8 +38,9 @@ function topicTone(s: string) {
 }
 function runTone(s: string) { return s === "completed" ? "succeeded" : s; }
 
-function Bar({ value, className }: { value: number; className?: string }) {
-  return <div className={cn("h-1 rounded-full bg-secondary overflow-hidden", className)}><div className="h-full bg-foreground origin-left" style={{ transform: `scaleX(${Math.min(pct(value), 100) / 100})` }} /></div>;
+function Bar({ value, max = 10, className }: { value: number; max?: number; className?: string }) {
+  const ratio = max <= 1 ? Math.min(Math.max(value, 0), 1) : Math.min(pct(value), 100) / 100;
+  return <div className={cn("h-1 rounded-full bg-secondary overflow-hidden", className)}><div className="h-full bg-foreground origin-left" style={{ transform: `scaleX(${ratio})` }} /></div>;
 }
 
 function Score({ value }: { value: number }) {
@@ -60,6 +62,8 @@ export default function TopicsPage() {
   const invalidateTopics = () => {
     qc.invalidateQueries({ queryKey: getListTopicsQueryKey() });
     qc.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    qc.invalidateQueries({ queryKey: getListAutomationRunsQueryKey() });
+    qc.invalidateQueries({ queryKey: getListAutomationEventsQueryKey() });
   };
 
   const run = () => trigger.mutate({ data: { pillarFocus: pillarFocus || null, maxTopics } }, {
@@ -70,6 +74,8 @@ export default function TopicsPage() {
     },
     onError: (err) => {
       qc.invalidateQueries({ queryKey: getListResearchRunsQueryKey() });
+      qc.invalidateQueries({ queryKey: getListAutomationRunsQueryKey() });
+      qc.invalidateQueries({ queryKey: getListAutomationEventsQueryKey() });
       toast({ title: "Research run failed", description: apiErrorMessage(err), variant: "destructive" });
     },
   });
@@ -381,7 +387,7 @@ function SourcesSection() {
                     </td>
                     <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{humanize(s.sourceType)}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{pillarLabel(s.pillar)}</td>
-                    <td className="px-3 py-2.5"><div className="flex items-center gap-2"><Bar value={s.reliabilityWeight} className="w-16" /><span className="font-mono text-[12px] tnum">{s.reliabilityWeight.toFixed(2)}</span></div></td>
+                    <td className="px-3 py-2.5"><div className="flex items-center gap-2"><Bar value={s.reliabilityWeight} max={1} className="w-16" /><span className="font-mono text-[12px] tnum">{s.reliabilityWeight.toFixed(2)}</span></div></td>
                     <td className="px-5 py-2.5 text-right whitespace-nowrap">
                       {confirmId === s.id ? (
                         <span className="inline-flex gap-1.5">
@@ -419,7 +425,7 @@ function SourcesSection() {
             <label className="block"><span className="text-[12.5px] font-medium">URL <span className="text-muted-foreground font-normal">optional</span></span>
               <input data-testid="input-source-url" type="url" className={cn(ctl, "w-full mt-1.5 font-mono text-[12px]")} value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="https://" /></label>
             <label className="block"><span className="text-[12.5px] font-medium">Reliability weight <span className="font-mono text-muted-foreground font-normal">{w.toFixed(2)}</span></span>
-              <input data-testid="input-source-reliability" type="range" min={0} max={1} step={0.05} className="w-full mt-2 accent-[#101828]" value={f.reliabilityWeight} onChange={(e) => setF({ ...f, reliabilityWeight: e.target.value })} /></label>
+              <input data-testid="input-source-reliability" type="range" min={0} max={1} step={0.05} className="w-full mt-2 accent-foreground" value={f.reliabilityWeight} onChange={(e) => setF({ ...f, reliabilityWeight: e.target.value })} /></label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" data-testid="button-cancel-source" onClick={() => setOpen(false)} className={cn(btnGhost, "h-9 px-3.5")}>Cancel</button>
               <button data-testid="button-save-source" disabled={!valid || create.isPending} className={btnDark}>{create.isPending ? "Adding…" : "Add source"}</button>
