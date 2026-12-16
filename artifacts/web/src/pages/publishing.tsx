@@ -218,7 +218,7 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
 
 function Row({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
   return (
-    <div className="grid grid-cols-[140px_1fr] gap-3 py-2 border-b border-border/60 last:border-0 text-[12.5px]">
+    <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-1 sm:gap-3 py-2 border-b border-border/60 last:border-0 text-[12.5px]">
       <span className="text-muted-foreground">{label}</span>
       <span className="font-mono text-[11.5px] break-all" data-testid={testId}>{children}</span>
     </div>

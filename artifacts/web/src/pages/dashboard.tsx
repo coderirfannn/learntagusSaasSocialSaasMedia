@@ -78,7 +78,7 @@ export default function Dashboard() {
           </div>
         </Panel>
 
-        <div className="rounded-xl border border-card-border bg-card grid grid-cols-3 lg:grid-cols-1 divide-x lg:divide-x-0 lg:divide-y divide-border/70 fade-up">
+        <div className="rounded-xl border border-card-border bg-card grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 divide-y sm:divide-y-0 sm:divide-x lg:divide-x-0 lg:divide-y divide-border/70 fade-up">
           <Stat label="Pending approval" value={data.pendingApprovalsCount} hint="Awaiting human review" testId="text-pending-count" />
           <Stat label="Scheduled" value={data.scheduledCount} hint="Approved and queued" testId="text-scheduled-count" />
           <Stat label="Published" value={data.publishedPostsCount} hint="Live on Instagram" testId="text-published-count" />

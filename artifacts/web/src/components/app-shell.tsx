@@ -160,7 +160,7 @@ export function AppShell({ session, children }: { session: CurrentSessionRespons
         </div>
       )}
       <main className="md:pl-[248px]">
-        <div className="mx-auto max-w-[1240px] px-5 md:px-10 py-8 md:py-10">{children}</div>
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-5 md:px-10 py-6 md:py-10">{children}</div>
       </main>
     </div>
   );

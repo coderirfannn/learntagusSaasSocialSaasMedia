@@ -301,7 +301,7 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
             <li key={i} data-testid={`row-slide-${i}`} className="px-5 py-4 grid md:grid-cols-[44px_1fr] gap-3">
               <ItemRail n={i} onUp={() => setPayload({ slides: reindexSlides(move(draft.payload.slides, i, -1)) })} onDown={() => setPayload({ slides: reindexSlides(move(draft.payload.slides, i, 1)) })} onDel={() => setPayload({ slides: reindexSlides(draft.payload.slides.filter((_, j) => j !== i)) })} />
               <div className="space-y-2.5 min-w-0">
-                <div className="grid grid-cols-[140px_1fr] gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-2">
                   <Field label="Role"><select data-testid={`select-slide-role-${i}`} className={cn(ctl, "w-full")} value={s.slideRole} onChange={(e) => updSlide(i, { slideRole: e.target.value as ContentSlideSlideRole })}>{ROLES.map((r) => <option key={r} value={r}>{humanize(r)}</option>)}</select></Field>
                   <Field label="Headline"><input data-testid={`input-slide-headline-${i}`} className={cn(ctl, "w-full font-medium")} value={s.headline} onChange={(e) => updSlide(i, { headline: e.target.value })} /></Field>
                 </div>

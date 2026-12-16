@@ -205,7 +205,7 @@ function TopicQueue({ onSelect, onChanged }: { onSelect: (id: string) => void; o
                       <span className="font-mono">{t.evidenceCount} evidence</span>
                       <span className="md:hidden font-mono">· score {pct(t.compositeScore)}</span>
                     </div>
-                    <div className="mt-3 grid grid-cols-5 gap-3 max-w-md">
+                    <div className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-3 max-w-md">
                       {FACTORS.map((f) => (
                         <div key={f.key} title={f.label}>
                           <div className="flex justify-between font-mono text-[9.5px] text-muted-foreground"><span>{f.short}</span><span className="tnum">{pct(t[f.key] as number)}</span></div>
@@ -276,7 +276,7 @@ function TopicSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
                 <div className="flex items-end gap-3 mb-4"><Score value={d.topic.compositeScore} /><span className="text-[12px] text-muted-foreground pb-0.5">composite</span></div>
                 <div className="space-y-2.5">
                   {FACTORS.map((f) => (
-                    <div key={f.key} className="grid grid-cols-[130px_1fr_32px] items-center gap-3 text-[12.5px]">
+                    <div key={f.key} className="grid grid-cols-[105px_1fr_32px] sm:grid-cols-[130px_1fr_32px] items-center gap-3 text-[12.5px]">
                       <span>{f.label}</span><Bar value={d.topic[f.key] as number} /><span className="font-mono tnum text-right">{pct(d.topic[f.key] as number)}</span>
                     </div>
                   ))}
@@ -301,7 +301,7 @@ function TopicSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
 
               <Section title="Editorial decision">
                 <form onSubmit={submit} className="space-y-3">
-                  <div className="grid grid-cols-4 rounded-lg bg-secondary p-0.5 text-[12px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-0.5 rounded-lg bg-secondary p-0.5 text-[12px]">
                     {(["prioritize", "reject", "restore", "note"] as TopicFeedbackInputAction[]).map((a) => (
                       <button type="button" key={a} data-testid={`button-action-${a}`} onClick={() => setAction(a)}
                         className={cn("h-7 rounded-md font-medium capitalize transition", action === a ? "bg-background shadow-[0_1px_2px_rgba(16,24,40,.08)] text-foreground" : "text-muted-foreground hover:text-foreground")}>{a === "note" ? "Add note" : a}</button>
