@@ -122,9 +122,18 @@ export async function fetchMediaInsights(params: {
     insightsPayload = await fetchMetaJson(insightsUrl);
     insightsMap = extractInsightValues(insightsPayload);
   } catch (err) {
-    insightsPayload = {
-      error: err instanceof Error ? err.message : "Failed to fetch insights",
-    };
+    // Fallback to core universally-supported metrics if a version-specific metric fails
+    const fallbackUrl = new URL(`${META_GRAPH_BASE}/${params.igMediaId}/insights`);
+    fallbackUrl.searchParams.set("metric", "reach,saved");
+    fallbackUrl.searchParams.set("access_token", params.accessToken);
+    try {
+      insightsPayload = await fetchMetaJson(fallbackUrl);
+      insightsMap = extractInsightValues(insightsPayload);
+    } catch {
+      insightsPayload = {
+        error: err instanceof Error ? err.message : "Failed to fetch insights",
+      };
+    }
   }
 
   const reach = insightsMap.reach ?? null;
@@ -176,7 +185,7 @@ export async function fetchAccountInsights(params: {
   const profile = await fetchMetaJson(profileUrl);
 
   const insightsUrl = new URL(`${META_GRAPH_BASE}/${params.igUserId}/insights`);
-  insightsUrl.searchParams.set("metric", "reach,profile_views");
+  insightsUrl.searchParams.set("metric", "reach");
   insightsUrl.searchParams.set("period", "day");
   insightsUrl.searchParams.set("access_token", params.accessToken);
 
@@ -191,6 +200,22 @@ export async function fetchAccountInsights(params: {
     };
   }
 
+  let profileViewsDay: number | null = null;
+  try {
+    const pvUrl = new URL(`${META_GRAPH_BASE}/${params.igUserId}/insights`);
+    pvUrl.searchParams.set("metric", "profile_views");
+    pvUrl.searchParams.set("period", "day");
+    pvUrl.searchParams.set("metric_type", "total_value");
+    pvUrl.searchParams.set("access_token", params.accessToken);
+    const pvPayload = await fetchMetaJson(pvUrl);
+    const pvMap = extractInsightValues(pvPayload);
+    const totalVal = (pvPayload.data as Array<{ total_value?: { value?: number } }> | undefined)?.[0]?.total_value?.value;
+    profileViewsDay =
+      pvMap.profile_views ?? (typeof totalVal === "number" ? totalVal : null);
+  } catch {
+    profileViewsDay = null;
+  }
+
   return {
     followersCount:
       typeof profile.followers_count === "number" ? profile.followers_count : null,
@@ -199,7 +224,7 @@ export async function fetchAccountInsights(params: {
     mediaCount:
       typeof profile.media_count === "number" ? profile.media_count : null,
     reachDay: insightsMap.reach ?? null,
-    profileViewsDay: insightsMap.profile_views ?? null,
+    profileViewsDay,
     rawMetrics: {
       profile,
       insights: insightsPayload,

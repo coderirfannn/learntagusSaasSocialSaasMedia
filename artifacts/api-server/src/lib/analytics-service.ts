@@ -6,10 +6,12 @@ import {
   publishedMediaTable,
   contentPostsTable,
   contentVersionsTable,
+  contentTopicsTable,
   mediaInsightsTable,
   accountInsightsTable,
   analyticsReportsTable,
   contentPerformanceScoresTable,
+  automationRunsTable,
   automationEventsTable,
 } from "@workspace/db";
 import {
@@ -125,6 +127,17 @@ export async function syncWorkspaceAnalytics(workspaceId: string): Promise<{
   syncedMedia: number;
   errors: string[];
 }> {
+  const [automationRun] = await db
+    .insert(automationRunsTable)
+    .values({
+      workspaceId,
+      workerName: "analytics",
+      triggerSource: "manual_api",
+      status: "running",
+      startedAt: new Date(),
+    })
+    .returning();
+
   const accounts = await db
     .select()
     .from(socialAccountsTable)
@@ -210,11 +223,16 @@ export async function syncWorkspaceAnalytics(workspaceId: string): Promise<{
       .select({
         media: publishedMediaTable,
         post: contentPostsTable,
+        topicPillar: contentTopicsTable.pillar,
       })
       .from(publishedMediaTable)
       .innerJoin(
         contentPostsTable,
         eq(publishedMediaTable.contentPostId, contentPostsTable.id),
+      )
+      .leftJoin(
+        contentTopicsTable,
+        eq(contentPostsTable.topicId, contentTopicsTable.id),
       )
       .where(
         and(
@@ -275,7 +293,7 @@ export async function syncWorkspaceAnalytics(workspaceId: string): Promise<{
             workspaceId,
             publishedMediaId: row.media.id,
             format: row.post.format,
-            pillar: "education",
+            pillar: row.topicPillar ?? "programming",
             scoreOverall: score.overall.toFixed(2),
             scoreComponents: score.components,
             computedAt: new Date(),
@@ -361,8 +379,20 @@ export async function syncWorkspaceAnalytics(workspaceId: string): Promise<{
       });
   }
 
+  if (automationRun) {
+    await db
+      .update(automationRunsTable)
+      .set({
+        status: errors.length > 0 ? "partial" : "succeeded",
+        finishedAt: new Date(),
+        summary: { syncedAccounts, syncedMedia, errorCount: errors.length },
+      })
+      .where(eq(automationRunsTable.id, automationRun.id));
+  }
+
   await db.insert(automationEventsTable).values({
     workspaceId,
+    automationRunId: automationRun?.id ?? null,
     severity: errors.length > 0 ? "warning" : "info",
     eventType: "analytics_sync_completed",
     entityType: "workspace",
@@ -395,6 +425,7 @@ export async function getAnalyticsOverview(
       media: publishedMediaTable,
       post: contentPostsTable,
       version: contentVersionsTable,
+      topicPillar: contentTopicsTable.pillar,
     })
     .from(publishedMediaTable)
     .innerJoin(
@@ -404,6 +435,10 @@ export async function getAnalyticsOverview(
     .innerJoin(
       contentVersionsTable,
       eq(publishedMediaTable.contentVersionId, contentVersionsTable.id),
+    )
+    .leftJoin(
+      contentTopicsTable,
+      eq(contentPostsTable.topicId, contentTopicsTable.id),
     )
     .where(eq(publishedMediaTable.workspaceId, workspaceId))
     .orderBy(desc(publishedMediaTable.publishedAt))
@@ -441,7 +476,7 @@ export async function getAnalyticsOverview(
       publishedAt: row.media.publishedAt.toISOString(),
       postTitle: row.version.title,
       format: row.post.format,
-      pillar: "education",
+      pillar: row.topicPillar ?? "programming",
       reach: ins?.reach ?? null,
       impressions: ins?.impressions ?? null,
       likes: ins?.likes ?? null,

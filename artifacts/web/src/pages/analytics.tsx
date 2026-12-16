@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, RefreshCw, Loader2, ExternalLink, TrendingUp, Users, Eye, Heart, Bookmark, Share2, Link2Off } from "lucide-react";
 import { Link } from "wouter";
+import { getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 import { PageHeader, Panel, StatusPill, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
 import { useToast } from "@/hooks/use-toast";
 import { apiErrorMessage, formatLabel, fmtIst } from "@/lib/format";
@@ -124,6 +125,7 @@ export default function AnalyticsPage() {
     mutationFn: syncAnalytics,
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: OVERVIEW_KEY });
+      qc.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
       toast({
         title: "Analytics synced",
         description: `${res.syncedAccounts} account(s), ${res.syncedMedia} media item(s) updated${res.errors.length ? ` (${res.errors.length} warning)` : ""}.`,
