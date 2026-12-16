@@ -27,6 +27,16 @@ function decodeURIComponentSafe(value: string): string {
 }
 
 function buildPoolConfig(raw: string): PoolConfig {
+  const isServerless = Boolean(
+    process.env["VERCEL"] || process.env["AWS_LAMBDA_FUNCTION_NAME"],
+  );
+  const poolTuning: Partial<PoolConfig> = {
+    max: isServerless ? 2 : 5,
+    idleTimeoutMillis: isServerless ? 5_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: isServerless,
+  };
+
   const isSupabaseRemote =
     raw.includes("supabase.co") ||
     raw.includes("supabase.com") ||
@@ -62,11 +72,12 @@ function buildPoolConfig(raw: string): PoolConfig {
     const portColonIdx = hostPort.lastIndexOf(":");
     let host =
       portColonIdx !== -1 ? hostPort.slice(0, portColonIdx) : hostPort;
-    const port =
+    let port =
       portColonIdx !== -1 ? Number(hostPort.slice(portColonIdx + 1)) : 5432;
+    if (Number.isNaN(port)) port = 5432;
 
     // Supabase direct hosts (db.<ref>.supabase.co) are IPv6-only.
-    // When SUPABASE_POOLER_HOST is set, route via IPv4 Session pooler automatically.
+    // When SUPABASE_POOLER_HOST is set, route via IPv4 pooler automatically.
     const poolerHost = process.env["SUPABASE_POOLER_HOST"]?.trim();
     const directMatch = host.match(/^db\.([a-z0-9]+)\.supabase\.co$/i);
     if (directMatch && poolerHost) {
@@ -77,21 +88,27 @@ function buildPoolConfig(raw: string): PoolConfig {
       }
     }
 
+    // Serverless functions (Vercel) must use Supabase Transaction Mode (6543)
+    // instead of Session Mode (5432, pool_size=15) to avoid EMAXCONNSESSION.
+    if (isServerless && host.includes("pooler.supabase.com") && port === 5432) {
+      port = 6543;
+    }
+
     return {
       host,
-      port: Number.isNaN(port) ? 5432 : port,
+      port,
       user,
       password,
       database,
       ssl,
-      max: 10,
+      ...poolTuning,
     };
   }
 
   return {
     connectionString: raw,
     ssl,
-    max: 10,
+    ...poolTuning,
   };
 }
 
