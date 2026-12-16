@@ -213,7 +213,7 @@ async function callGemini(params: {
             maxOutputTokens: params.req.maxTokens ?? 4096,
           },
         }),
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(15_000),
       });
     } catch (err) {
       lastError =
@@ -290,7 +290,14 @@ export function createAIProviderFromEnv(): AIProvider {
   if (provider === "gemini") {
     const models = explicitModel
       ? [explicitModel]
-      : ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+      : [
+          "gemini-3.1-flash-lite",
+          "gemini-3.5-flash",
+          "gemini-3.5-flash-lite",
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-flash-latest",
+        ];
     return {
       providerName: "gemini",
       modelName: models[0]!,
