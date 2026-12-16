@@ -4,6 +4,7 @@ import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Workflow, Settings2, Search, PenLine, CheckSquare, Send, BarChart3, LogOut, Menu, X, Sun, Moon } from "lucide-react";
 import { useAuthLogout, useHealthCheck, getHealthCheckQueryKey, type CurrentSessionResponse } from "@workspace/api-client-react";
+import { preloadRoute } from "@/App";
 import { cn } from "@/lib/utils";
 import { Dot } from "@/components/kit";
 
@@ -69,7 +70,7 @@ export function HealthIndicator({ compact }: { compact?: boolean }) {
 
 function NavItem({ href, label, icon: Icon, active, onNav, muted }: { href: string; label: string; icon: typeof LayoutGrid; active: boolean; onNav: () => void; muted?: boolean }) {
   return (
-    <Link href={href} onClick={onNav} data-testid={`link-nav-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`}
+    <Link href={href} onClick={onNav} onMouseEnter={() => preloadRoute(href)} onFocus={() => preloadRoute(href)} data-testid={`link-nav-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`}
       className={cn("group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
         active ? "bg-sidebar-accent text-foreground font-medium" : "text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/60")}>
       <Icon className={cn("h-4 w-4", active ? "text-foreground" : "text-muted-foreground/80")} strokeWidth={1.75} />

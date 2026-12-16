@@ -8,7 +8,7 @@ import {
 export const ACCESS_COOKIE_NAME = "lt_access_token";
 export const REFRESH_COOKIE_NAME = "lt_refresh_token";
 
-const AUTH_CACHE_TTL_MS = 30_000;
+const AUTH_CACHE_TTL_MS = 180_000;
 const AUTH_CACHE_MAX_ENTRIES = 200;
 const authContextCache = new Map<
   string,

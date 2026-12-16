@@ -10,21 +10,73 @@ import { AppShell, Wordmark } from '@/components/app-shell';
 import { Bone, ErrorBlock } from '@/components/kit';
 import { apiErrorMessage, apiErrorStatus } from '@/lib/format';
 
-const NotFound = lazy(() => import('@/pages/not-found'));
-const LoginPage = lazy(() => import('@/pages/login'));
-const Dashboard = lazy(() => import('@/pages/dashboard'));
-const AutomationPage = lazy(() => import('@/pages/automation'));
-const SettingsPage = lazy(() => import('@/pages/settings'));
-const ModulePage = lazy(() => import('@/pages/module'));
-const TopicsPage = lazy(() => import('@/pages/topics'));
-const StudioPage = lazy(() => import('@/pages/studio'));
-const ApprovalsPage = lazy(() => import('@/pages/approvals'));
-const PublishingPage = lazy(() => import('@/pages/publishing'));
-const AnalyticsPage = lazy(() => import('@/pages/analytics'));
-const PrivacyPage = lazy(() => import('@/pages/privacy'));
-const TermsPage = lazy(() => import('@/pages/terms'));
+const routeLoaders = {
+  login: () => import('@/pages/login'),
+  dashboard: () => import('@/pages/dashboard'),
+  automation: () => import('@/pages/automation'),
+  settings: () => import('@/pages/settings'),
+  module: () => import('@/pages/module'),
+  topics: () => import('@/pages/topics'),
+  studio: () => import('@/pages/studio'),
+  approvals: () => import('@/pages/approvals'),
+  publishing: () => import('@/pages/publishing'),
+  analytics: () => import('@/pages/analytics'),
+  privacy: () => import('@/pages/privacy'),
+  terms: () => import('@/pages/terms'),
+  notFound: () => import('@/pages/not-found'),
+};
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 30000 } } });
+export function preloadRoute(path: string): void {
+  const clean = path.split('?')[0] || '/';
+  const map: Record<string, () => Promise<unknown>> = {
+    '/': routeLoaders.dashboard,
+    '/login': routeLoaders.login,
+    '/automation': routeLoaders.automation,
+    '/settings': routeLoaders.settings,
+    '/topics': routeLoaders.topics,
+    '/studio': routeLoaders.studio,
+    '/modules/content-studio': routeLoaders.studio,
+    '/approvals': routeLoaders.approvals,
+    '/modules/approval-center': routeLoaders.approvals,
+    '/publishing': routeLoaders.publishing,
+    '/modules/publishing': routeLoaders.publishing,
+    '/analytics': routeLoaders.analytics,
+    '/modules/analytics': routeLoaders.analytics,
+    '/privacy': routeLoaders.privacy,
+    '/terms': routeLoaders.terms,
+  };
+  const loader = map[clean];
+  if (loader) void loader();
+}
+
+const NotFound = lazy(routeLoaders.notFound);
+const LoginPage = lazy(routeLoaders.login);
+const Dashboard = lazy(routeLoaders.dashboard);
+const AutomationPage = lazy(routeLoaders.automation);
+const SettingsPage = lazy(routeLoaders.settings);
+const ModulePage = lazy(routeLoaders.module);
+const TopicsPage = lazy(routeLoaders.topics);
+const StudioPage = lazy(routeLoaders.studio);
+const ApprovalsPage = lazy(routeLoaders.approvals);
+const PublishingPage = lazy(routeLoaders.publishing);
+const AnalyticsPage = lazy(routeLoaders.analytics);
+const PrivacyPage = lazy(routeLoaders.privacy);
+const TermsPage = lazy(routeLoaders.terms);
+
+if (typeof window !== 'undefined') {
+  preloadRoute(window.location.pathname);
+}
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      staleTime: 120_000,
+      gcTime: 600_000,
+      retry: 1,
+    },
+  },
+});
 
 const PROTECTED = [/^\/$/, /^\/automation$/, /^\/settings$/, /^\/topics$/, /^\/studio$/, /^\/approvals$/, /^\/publishing$/, /^\/analytics$/, /^\/modules\/[^/]+$/];
 
