@@ -6,6 +6,9 @@ import {
   useListTopics, getListTopicsQueryKey,
   useListContentPosts, getListContentPostsQueryKey,
   useGetContentPost, getGetContentPostQueryKey,
+  getGetContentPostAssetsQueryKey,
+  getGetDashboardSummaryQueryKey,
+  getListApprovalQueueQueryKey,
   useGenerateContentPost, useCreateContentVersion, useRegenerateContentPost,
   type ContentPostDetail, type ContentScene, type ContentSlide, type ContentSlideSlideRole, type ListContentPostsParams,
   type ListContentPostsFormat, type GenerateContentInputFormat, type StructuredContentPayload,
@@ -55,7 +58,12 @@ export default function StudioPage() {
     qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
     qc.invalidateQueries({ queryKey: getGetFormatRotationRecommendationQueryKey() });
     qc.invalidateQueries({ queryKey: getListTopicsQueryKey() });
-    if (id) qc.invalidateQueries({ queryKey: getGetContentPostQueryKey(id) });
+    qc.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    qc.invalidateQueries({ queryKey: getListApprovalQueueQueryKey() });
+    if (id) {
+      qc.invalidateQueries({ queryKey: getGetContentPostQueryKey(id) });
+      qc.invalidateQueries({ queryKey: getGetContentPostAssetsQueryKey(id) });
+    }
   };
 
   const generate = () => gen.mutate({ data: { topicId: topicId || null, format: format || null, targetDate: targetDate || null, editorInstructions: instr.trim() || null } }, {
@@ -278,8 +286,8 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
               <ItemRail n={i} onUp={() => setPayload({ scenes: reindexScenes(move(draft.payload.scenes, i, -1)) })} onDown={() => setPayload({ scenes: reindexScenes(move(draft.payload.scenes, i, 1)) })} onDel={() => setPayload({ scenes: reindexScenes(draft.payload.scenes.filter((_, j) => j !== i)) })} />
               <div className="space-y-2.5 min-w-0">
                 <div className="grid grid-cols-2 gap-2 max-w-xs">
-                  <Field label="Start ms"><input data-testid={`input-scene-start-${i}`} type="number" min={0} step={100} className={cn(ctl, "w-full font-mono h-8")} value={s.startMs} onChange={(e) => updScene(i, { startMs: Number(e.target.value) })} /></Field>
-                  <Field label="Duration ms"><input data-testid={`input-scene-duration-${i}`} type="number" min={0} step={100} className={cn(ctl, "w-full font-mono h-8")} value={s.durationMs} onChange={(e) => updScene(i, { durationMs: Number(e.target.value) })} /></Field>
+                  <Field label="Start ms"><input data-testid={`input-scene-start-${i}`} type="number" min={0} step={100} className={cn(ctl, "w-full font-mono h-8")} value={s.startMs} onChange={(e) => updScene(i, { startMs: Math.max(0, Number(e.target.value) || 0) })} /></Field>
+                  <Field label="Duration ms"><input data-testid={`input-scene-duration-${i}`} type="number" min={0} step={100} className={cn(ctl, "w-full font-mono h-8")} value={s.durationMs} onChange={(e) => updScene(i, { durationMs: Math.max(0, Number(e.target.value) || 0) })} /></Field>
                 </div>
                 <Field label="Narration"><textarea data-testid={`input-scene-narration-${i}`} rows={2} className={area} value={s.narrationText} onChange={(e) => updScene(i, { narrationText: e.target.value })} /></Field>
                 <div className="grid md:grid-cols-3 gap-2">
@@ -331,7 +339,7 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
         </div>
       </div>
 
-      <MediaPreviewPanel postId={d.post.id} format={d.post.format} versionNumber={v.versionNumber} />
+      <MediaPreviewPanel postId={d.post.id} format={d.post.format} versionNumber={v.versionNumber} hasUnsavedChanges={dirty} />
 
       <div className="grid xl:grid-cols-2 gap-5">
         <div className="rounded-xl border border-card-border bg-card p-5" data-testid="panel-qa">

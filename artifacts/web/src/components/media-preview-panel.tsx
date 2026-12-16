@@ -27,6 +27,7 @@ interface MediaPreviewPanelProps {
   postId: string;
   format: ContentPostSummaryFormat;
   versionNumber: number;
+  hasUnsavedChanges?: boolean;
 }
 
 function formatBytes(bytes: number): string {
@@ -39,6 +40,7 @@ export function MediaPreviewPanel({
   postId,
   format,
   versionNumber,
+  hasUnsavedChanges = false,
 }: MediaPreviewPanelProps) {
   const queryClient = useQueryClient();
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -94,10 +96,10 @@ export function MediaPreviewPanel({
   const currentSlide = slideAssets[safeSlideIdx];
 
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+    <section className="rounded-lg border border-card-border bg-card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 text-[#101828]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-foreground">
             {format === "reel" ? (
               <Film className="h-4 w-4" />
             ) : format === "carousel" ? (
@@ -107,10 +109,10 @@ export function MediaPreviewPanel({
             )}
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-[#101828]">
+            <h3 className="text-sm font-semibold text-foreground">
               Rendered Media Preview (v{versionNumber})
             </h3>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground">
               Isolated FFmpeg &amp; template renderer · Private Supabase Storage signed URLs
             </p>
           </div>
@@ -121,10 +123,10 @@ export function MediaPreviewPanel({
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium ${
                 latestJob.status === "completed"
-                  ? "bg-emerald-50 text-[#16A36A]"
+                  ? "bg-emerald-500/10 text-[#16A36A]"
                   : latestJob.status === "failed"
-                    ? "bg-red-50 text-[#E5484D]"
-                    : "bg-amber-50 text-amber-700"
+                    ? "bg-red-500/10 text-[#E5484D]"
+                    : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
               }`}
             >
               {latestJob.status === "completed" ? (
@@ -140,9 +142,10 @@ export function MediaPreviewPanel({
 
           <button
             type="button"
-            disabled={isWorking}
+            disabled={isWorking || hasUnsavedChanges}
+            title={hasUnsavedChanges ? "Save your edits as a new version before rendering" : undefined}
             onClick={() => triggerRender.mutate({ id: postId })}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#101828] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isWorking ? (
               <>
@@ -164,12 +167,19 @@ export function MediaPreviewPanel({
         </div>
       </div>
 
+      {hasUnsavedChanges && (
+        <div className="mt-4 flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>Save your edits as a new version before rendering so the preview reflects your latest changes.</span>
+        </div>
+      )}
+
       {(renderError || latestJob?.status === "failed") && (
-        <div className="mt-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-[#E5484D]">
+        <div className="mt-4 flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-[#E5484D]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <p className="font-semibold">Render failed</p>
-            <p className="mt-0.5 text-red-700">
+            <p className="mt-0.5 text-red-600 dark:text-red-300">
               {renderError || latestJob?.errorMessage || "Unknown rendering error."}
             </p>
           </div>
@@ -177,23 +187,23 @@ export function MediaPreviewPanel({
       )}
 
       {isWorking && assets.length === 0 && (
-        <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-dashed border-gray-200 bg-gray-50/60 py-10 text-center">
+        <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/40 py-10 text-center">
           <Loader2 className="h-6 w-6 animate-spin text-[#E5484D]" />
-          <p className="mt-2.5 text-sm font-medium text-[#101828]">
+          <p className="mt-2.5 text-sm font-medium text-foreground">
             Rendering {format.replace("_", " ")} in isolated worker...
           </p>
-          <p className="mt-1 text-xs text-gray-500">
+          <p className="mt-1 text-xs text-muted-foreground">
             Assets are being generated and uploaded to private Supabase Storage. This panel refreshes automatically.
           </p>
         </div>
       )}
 
       {!isWorking && assets.length === 0 && (
-        <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-dashed border-gray-200 bg-gray-50/40 py-8 text-center">
-          <p className="text-sm font-medium text-[#101828]">
+        <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/30 py-8 text-center">
+          <p className="text-sm font-medium text-foreground">
             No rendered media for v{versionNumber} yet
           </p>
-          <p className="mt-1 max-w-md text-xs text-gray-500">
+          <p className="mt-1 max-w-md text-xs text-muted-foreground">
             Click Render to generate branded{" "}
             {format === "reel"
               ? "1080x1920 H.264 MP4 video and cover image"
@@ -206,7 +216,7 @@ export function MediaPreviewPanel({
       {/* Reel Video + Cover Preview */}
       {format === "reel" && videoAsset && (
         <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
-          <div className="overflow-hidden rounded-lg border border-gray-200 bg-black">
+          <div className="overflow-hidden rounded-lg border border-border bg-black">
             <video
               key={videoAsset.signedUrl}
               src={videoAsset.signedUrl}
@@ -219,34 +229,34 @@ export function MediaPreviewPanel({
 
           <div className="flex flex-col justify-between gap-4">
             <div className="space-y-3">
-              <div className="rounded-md border border-gray-100 bg-gray-50 p-3.5">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+              <div className="rounded-md border border-border bg-muted/40 p-3.5">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Reel Output Specifications
                 </p>
                 <dl className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <dt className="text-gray-500">Resolution</dt>
-                    <dd className="font-mono font-medium text-[#101828]">
+                    <dt className="text-muted-foreground">Resolution</dt>
+                    <dd className="font-mono font-medium text-foreground">
                       {videoAsset.width ?? 1080}x{videoAsset.height ?? 1920}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-gray-500">Duration</dt>
-                    <dd className="font-mono font-medium text-[#101828]">
+                    <dt className="text-muted-foreground">Duration</dt>
+                    <dd className="font-mono font-medium text-foreground">
                       {videoAsset.durationMs
                         ? `${(videoAsset.durationMs / 1000).toFixed(1)}s`
                         : "n/a"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-gray-500">File Size</dt>
-                    <dd className="font-mono font-medium text-[#101828]">
+                    <dt className="text-muted-foreground">File Size</dt>
+                    <dd className="font-mono font-medium text-foreground">
                       {formatBytes(videoAsset.fileSizeBytes)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-gray-500">SHA-256</dt>
-                    <dd className="font-mono font-medium text-[#101828]">
+                    <dt className="text-muted-foreground">SHA-256</dt>
+                    <dd className="font-mono font-medium text-foreground">
                       {videoAsset.sha256Checksum.slice(0, 12)}
                     </dd>
                   </div>
@@ -254,15 +264,15 @@ export function MediaPreviewPanel({
               </div>
 
               {coverAsset && (
-                <div className="flex items-center gap-3 rounded-md border border-gray-200 p-2.5">
+                <div className="flex items-center gap-3 rounded-md border border-border p-2.5">
                   <img
                     src={coverAsset.signedUrl}
                     alt="Reel Cover"
-                    className="h-20 w-12 rounded border border-gray-200 object-cover"
+                    className="h-20 w-12 rounded border border-border object-cover"
                   />
                   <div className="min-w-0 flex-1 text-xs">
-                    <p className="font-medium text-[#101828]">Reel Cover PNG</p>
-                    <p className="font-mono text-[11px] text-gray-500">
+                    <p className="font-medium text-foreground">Reel Cover PNG</p>
+                    <p className="font-mono text-[11px] text-muted-foreground">
                       {coverAsset.width ?? 1080}x{coverAsset.height ?? 1920} ·{" "}
                       {formatBytes(coverAsset.fileSizeBytes)}
                     </p>
@@ -279,7 +289,7 @@ export function MediaPreviewPanel({
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-500">
+            <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5 text-[#16A36A]">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Private storage · 1h signed URL
@@ -288,7 +298,7 @@ export function MediaPreviewPanel({
                 href={videoAsset.signedUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-[#101828] hover:underline"
+                className="inline-flex items-center gap-1 font-medium text-foreground hover:underline"
               >
                 Open MP4 <ExternalLink className="h-3 w-3" />
               </a>
@@ -301,7 +311,7 @@ export function MediaPreviewPanel({
       {format !== "reel" && currentSlide && (
         <div className="mt-5 space-y-4">
           <div className="flex flex-col items-center gap-4 md:flex-row md:items-start">
-            <div className="relative w-full max-w-[340px] overflow-hidden rounded-lg border border-gray-200 bg-gray-50 shadow-xs">
+            <div className="relative w-full max-w-[340px] overflow-hidden rounded-lg border border-border bg-muted/40 shadow-xs">
               <img
                 key={currentSlide.signedUrl}
                 src={currentSlide.signedUrl}
@@ -309,7 +319,7 @@ export function MediaPreviewPanel({
                 className="aspect-[4/5] w-full object-contain"
               />
               {slideAssets.length > 1 && (
-                <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-xs">
+                <div className="flex items-center justify-between border-t border-border bg-card px-3 py-2 text-xs">
                   <button
                     type="button"
                     onClick={() =>
@@ -317,11 +327,11 @@ export function MediaPreviewPanel({
                         i === 0 ? slideAssets.length - 1 : i - 1,
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium text-[#101828] hover:bg-gray-100"
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium text-foreground hover:bg-muted"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" /> Prev
                   </button>
-                  <span className="font-mono text-[11px] text-gray-600">
+                  <span className="font-mono text-[11px] text-muted-foreground">
                     Slide {safeSlideIdx + 1} / {slideAssets.length}
                   </span>
                   <button
@@ -329,7 +339,7 @@ export function MediaPreviewPanel({
                     onClick={() =>
                       setActiveSlideIdx((i) => (i + 1) % slideAssets.length)
                     }
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium text-[#101828] hover:bg-gray-100"
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium text-foreground hover:bg-muted"
                   >
                     Next <ChevronRight className="h-3.5 w-3.5" />
                   </button>
@@ -338,31 +348,31 @@ export function MediaPreviewPanel({
             </div>
 
             <div className="flex-1 space-y-3">
-              <div className="rounded-md border border-gray-100 bg-gray-50 p-3.5 text-xs">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+              <div className="rounded-md border border-border bg-muted/40 p-3.5 text-xs">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Rendered Slide Metadata
                 </p>
                 <dl className="mt-2 grid grid-cols-2 gap-2">
                   <div>
-                    <dt className="text-gray-500">Dimensions</dt>
-                    <dd className="font-mono font-medium text-[#101828]">
+                    <dt className="text-muted-foreground">Dimensions</dt>
+                    <dd className="font-mono font-medium text-foreground">
                       {currentSlide.width ?? 1080}x{currentSlide.height ?? 1350}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-gray-500">Size</dt>
-                    <dd className="font-mono font-medium text-[#101828]">
+                    <dt className="text-muted-foreground">Size</dt>
+                    <dd className="font-mono font-medium text-foreground">
                       {formatBytes(currentSlide.fileSizeBytes)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-gray-500">SHA-256</dt>
-                    <dd className="font-mono font-medium text-[#101828]">
+                    <dt className="text-muted-foreground">SHA-256</dt>
+                    <dd className="font-mono font-medium text-foreground">
                       {currentSlide.sha256Checksum.slice(0, 12)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-gray-500">Storage</dt>
+                    <dt className="text-muted-foreground">Storage</dt>
                     <dd className="font-medium text-[#16A36A]">Private Signed</dd>
                   </div>
                 </dl>
@@ -378,7 +388,7 @@ export function MediaPreviewPanel({
 
               {slideAssets.length > 1 && (
                 <div>
-                  <p className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                  <p className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     All Slides ({slideAssets.length})
                   </p>
                   <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -390,7 +400,7 @@ export function MediaPreviewPanel({
                         className={`overflow-hidden rounded border transition ${
                           idx === safeSlideIdx
                             ? "border-[#E5484D] ring-2 ring-[#E5484D]/20"
-                            : "border-gray-200 hover:border-gray-400"
+                            : "border-border hover:border-muted-foreground"
                         }`}
                       >
                         <img
