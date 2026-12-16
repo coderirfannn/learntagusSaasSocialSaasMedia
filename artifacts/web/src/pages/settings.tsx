@@ -28,20 +28,40 @@ export default function SettingsPage() {
   const update = useUpdateBrandProfile();
 
   const [f, setF] = useState({ brandName: "", voiceGuidelines: "", targetAudience: "", hashtags: "", defaultCta: "", hour: 19, minute: 0 });
+  const [dirty, setDirty] = useState(false);
   const initFor = useRef<string | null>(null);
   const bp = ws.data?.brandProfile;
   useEffect(() => {
-    if (bp && initFor.current !== bp.id) {
-      initFor.current = bp.id;
+    const versionKey = bp ? `${bp.id}:${bp.updatedAt}` : null;
+    if (bp && versionKey && initFor.current !== versionKey && !dirty) {
+      initFor.current = versionKey;
       setF({ brandName: bp.brandName, voiceGuidelines: bp.voiceGuidelines, targetAudience: bp.targetAudience, hashtags: bp.defaultHashtags.join(" "), defaultCta: bp.defaultCta ?? "", hour: bp.postingWindowIst.preferredHour, minute: bp.postingWindowIst.preferredMinute });
     }
-  }, [bp]);
+  }, [bp, dirty]);
+
+  const patchForm = (patch: Partial<typeof f>) => {
+    setDirty(true);
+    setF((prev) => ({ ...prev, ...patch }));
+  };
 
   const save = (e: FormEvent) => {
     e.preventDefault();
-    const hashtags = f.hashtags.split(/[\s,]+/).map((h) => h.trim()).filter(Boolean).map((h) => (h.startsWith("#") ? h : `#${h}`));
+    const seen = new Set<string>();
+    const hashtags = f.hashtags
+      .split(/[\s,]+/)
+      .map((h) => h.trim().replace(/^#+/, ""))
+      .filter(Boolean)
+      .map((h) => `#${h}`)
+      .filter((h) => {
+        const key = h.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
     update.mutate({ data: { brandName: f.brandName.trim(), voiceGuidelines: f.voiceGuidelines.trim(), targetAudience: f.targetAudience.trim(), defaultHashtags: hashtags, defaultCta: f.defaultCta.trim() || null, postingWindowIst: { preferredHour: Number(f.hour), preferredMinute: Number(f.minute) } } }, {
       onSuccess: (profile) => {
+        initFor.current = `${profile.id}:${profile.updatedAt}`;
+        setDirty(false);
         qc.setQueryData(getGetWorkspaceQueryKey(), (old: typeof ws.data) => (old ? { ...old, brandProfile: profile } : old));
         qc.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
         setF((s) => ({ ...s, hashtags: profile.defaultHashtags.join(" ") }));
@@ -56,16 +76,17 @@ export default function SettingsPage() {
 
   const { workspace, brandProfile } = ws.data;
   const schedule = brandProfile.formatRotationPolicy.weeklySchedule;
-  const valid = f.brandName.trim() && f.voiceGuidelines.trim() && f.targetAudience.trim();
+  const valid = Boolean(f.brandName.trim() && f.voiceGuidelines.trim() && f.targetAudience.trim());
+  const canEdit = workspace.role !== "viewer";
 
   return (
     <div>
       <PageHeader eyebrow="Workspace" title="Brand & Settings" description="The voice, audience and defaults every draft starts from." />
       <div className="space-y-5">
         <Panel testId="panel-workspace" bodyClassName="p-0">
-          <dl className="grid grid-cols-2 md:grid-cols-4 divide-x divide-border/70">
-            {[["Workspace", workspace.name], ["Slug", workspace.slug], ["Timezone", workspace.timezone], ["Your role", workspace.role]].map(([k, v]) => (
-              <div key={k} className="px-5 py-4"><dt className="eyebrow">{k}</dt><dd className="mt-1.5 text-[14px] font-medium truncate" data-testid={`text-workspace-${k.toLowerCase().replace(/\s/g, "-")}`}>{v}</dd></div>
+          <dl className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-border/70">
+            {[["Workspace", workspace.name], ["Slug", workspace.slug], ["Timezone", workspace.timezone], ["Your role", workspace.role]].map(([k, v], i) => (
+              <div key={k} className={cn("px-5 py-4", i % 2 === 1 && "border-l md:border-l-0 border-border/70")}><dt className="eyebrow">{k}</dt><dd className="mt-1.5 text-[14px] font-medium truncate" data-testid={`text-workspace-${k.toLowerCase().replace(/\s/g, "-")}`}>{v}</dd></div>
             ))}
           </dl>
         </Panel>
@@ -73,26 +94,27 @@ export default function SettingsPage() {
         <div className="grid lg:grid-cols-[1.5fr_1fr] gap-5 items-start">
           <Panel title="Brand profile" eyebrow={`Last updated ${fmtIst(brandProfile.updatedAt)} IST`} testId="panel-brand">
             <form onSubmit={save} className="space-y-5">
-              <Field label="Brand name"><input data-testid="input-brand-name" className={cn(field, "h-10")} maxLength={120} value={f.brandName} onChange={(e) => setF({ ...f, brandName: e.target.value })} /></Field>
-              <Field label="Voice guidelines" hint="How every caption should sound"><textarea data-testid="input-voice" rows={5} className={field} value={f.voiceGuidelines} onChange={(e) => setF({ ...f, voiceGuidelines: e.target.value })} /></Field>
-              <Field label="Target audience"><textarea data-testid="input-audience" rows={3} className={field} value={f.targetAudience} onChange={(e) => setF({ ...f, targetAudience: e.target.value })} /></Field>
-              <Field label="Default hashtags" hint="Space or comma separated"><input data-testid="input-hashtags" className={cn(field, "h-10 font-mono text-[12.5px]")} value={f.hashtags} onChange={(e) => setF({ ...f, hashtags: e.target.value })} placeholder="#dsa #placements" /></Field>
-              <Field label="Default call to action" hint="Optional"><input data-testid="input-cta" className={cn(field, "h-10")} value={f.defaultCta} onChange={(e) => setF({ ...f, defaultCta: e.target.value })} /></Field>
+              <Field label="Brand name"><input data-testid="input-brand-name" disabled={!canEdit} className={cn(field, "h-10")} maxLength={120} value={f.brandName} onChange={(e) => patchForm({ brandName: e.target.value })} /></Field>
+              <Field label="Voice guidelines" hint="How every caption should sound"><textarea data-testid="input-voice" disabled={!canEdit} rows={5} className={field} value={f.voiceGuidelines} onChange={(e) => patchForm({ voiceGuidelines: e.target.value })} /></Field>
+              <Field label="Target audience"><textarea data-testid="input-audience" disabled={!canEdit} rows={3} className={field} value={f.targetAudience} onChange={(e) => patchForm({ targetAudience: e.target.value })} /></Field>
+              <Field label="Default hashtags" hint="Space or comma separated"><input data-testid="input-hashtags" disabled={!canEdit} className={cn(field, "h-10 font-mono text-[12.5px]")} value={f.hashtags} onChange={(e) => patchForm({ hashtags: e.target.value })} placeholder="#dsa #placements" /></Field>
+              <Field label="Default call to action" hint="Optional"><input data-testid="input-cta" disabled={!canEdit} className={cn(field, "h-10")} value={f.defaultCta} onChange={(e) => patchForm({ defaultCta: e.target.value })} /></Field>
               <Field label="Posting window (IST)" hint="24-hour">
                 <div className="flex items-center gap-2">
-                  <select data-testid="select-hour" className={cn(field, "h-10 w-24 font-mono")} value={f.hour} onChange={(e) => setF({ ...f, hour: Number(e.target.value) })}>
+                  <select data-testid="select-hour" disabled={!canEdit} className={cn(field, "h-10 w-24 font-mono")} value={f.hour} onChange={(e) => patchForm({ hour: Number(e.target.value) })}>
                     {Array.from({ length: 24 }, (_, i) => <option key={i} value={i}>{pad2(i)}</option>)}
                   </select>
                   <span className="font-mono text-muted-foreground">:</span>
-                  <select data-testid="select-minute" className={cn(field, "h-10 w-24 font-mono")} value={f.minute} onChange={(e) => setF({ ...f, minute: Number(e.target.value) })}>
+                  <select data-testid="select-minute" disabled={!canEdit} className={cn(field, "h-10 w-24 font-mono")} value={f.minute} onChange={(e) => patchForm({ minute: Number(e.target.value) })}>
                     {Array.from({ length: 60 }, (_, i) => <option key={i} value={i}>{pad2(i)}</option>)}
                   </select>
                   <span className="text-[12px] text-muted-foreground ml-1">Asia/Kolkata</span>
                 </div>
               </Field>
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-border/70">
-                {!valid && <span className="text-[12px] text-brand-red mr-auto">Name, voice and audience are required.</span>}
-                <button data-testid="button-save-brand" disabled={!valid || update.isPending} className="mt-3 inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-foreground text-background text-[13px] font-medium hover:bg-foreground/90 disabled:opacity-50">
+                {!canEdit ? <span className="text-[12px] text-muted-foreground mr-auto">Viewer role is read-only.</span>
+                  : !valid && <span className="text-[12px] text-brand-red mr-auto">Name, voice and audience are required.</span>}
+                <button data-testid="button-save-brand" disabled={!canEdit || !valid || update.isPending} className="mt-3 inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-foreground text-background text-[13px] font-medium hover:bg-foreground/90 disabled:opacity-50">
                   <Check className="h-4 w-4" /> {update.isPending ? "Saving…" : "Save profile"}
                 </button>
               </div>
@@ -115,11 +137,11 @@ export default function SettingsPage() {
               <Panel title="Content pillars" eyebrow="Weighting" testId="panel-pillars">
                 <ul className="space-y-3">
                   {brandProfile.contentPillars.map((p) => {
-                    const pct = p.weight <= 1 ? p.weight * 100 : p.weight;
+                    const pct = Math.max(0, Math.min(p.weight <= 1 ? p.weight * 100 : p.weight, 100));
                     return (
                       <li key={p.key}>
                         <div className="flex justify-between text-[12.5px]"><span>{p.label}</span><span className="font-mono tnum text-muted-foreground">{Math.round(pct)}%</span></div>
-                        <div className="mt-1.5 h-1 rounded-full bg-secondary overflow-hidden"><div className="h-full bg-foreground origin-left" style={{ transform: `scaleX(${Math.min(pct, 100) / 100})` }} /></div>
+                        <div className="mt-1.5 h-1 rounded-full bg-secondary overflow-hidden"><div className="h-full bg-foreground origin-left" style={{ transform: `scaleX(${pct / 100})` }} /></div>
                       </li>
                     );
                   })}

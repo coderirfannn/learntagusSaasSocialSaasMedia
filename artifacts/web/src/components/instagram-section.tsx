@@ -51,7 +51,16 @@ export function InstagramSection() {
       onError: (e) => toast({ title: "Disconnect failed", description: apiErrorMessage(e), variant: "destructive" }),
     });
   };
-  const copy = (text: string) => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }); };
+  const copy = (text: string) => {
+    if (!navigator.clipboard) {
+      toast({ title: "Clipboard unavailable", description: "Copy the callback URI manually from the box.", variant: "destructive" });
+      return;
+    }
+    void navigator.clipboard.writeText(text).then(
+      () => { setCopied(true); setTimeout(() => setCopied(false), 1600); },
+      () => toast({ title: "Could not copy", description: "Copy the callback URI manually from the box.", variant: "destructive" }),
+    );
+  };
 
   const d = status.data;
   return (
