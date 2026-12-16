@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { Router, type IRouter } from "express";
+import { db, workspacesTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
   getAnalyticsOverview,
@@ -39,5 +41,41 @@ router.post(
     }
   },
 );
+
+router.get("/analytics/cron", async (req, res) => {
+  const cronSecret = process.env["CRON_SECRET"]?.trim();
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+
+  if (!cronSecret || !token) {
+    res.status(401).json({ error: "Unauthorized cron trigger.", code: "UNAUTHORIZED" });
+    return;
+  }
+
+  const expected = Buffer.from(cronSecret, "utf8");
+  const actual = Buffer.from(token, "utf8");
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    res.status(401).json({ error: "Unauthorized cron trigger.", code: "UNAUTHORIZED" });
+    return;
+  }
+
+  try {
+    const workspaces = await db
+      .select({ id: workspacesTable.id })
+      .from(workspacesTable);
+    const results = [];
+    for (const ws of workspaces) {
+      const summary = await syncWorkspaceAnalytics(ws.id);
+      results.push({ workspaceId: ws.id, ...summary });
+    }
+    res.json({ workspaceCount: results.length, results });
+  } catch (err) {
+    req.log.error({ err }, "Analytics cron sync failed");
+    res.status(500).json({
+      error: "Analytics cron sync failed.",
+      code: "INTERNAL_ERROR",
+    });
+  }
+});
 
 export default router;

@@ -1,0 +1,33 @@
+name: Scheduled Publishing & Analytics Sync
+
+on:
+  schedule:
+    # Run due publishing sweep every 15 minutes
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  publishing-sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/publishing/cron
+        if: ${{ secrets.CRON_SECRET != '' && vars.APP_BASE_URL != '' }}
+        run: |
+          curl -fsSL -X GET "${{ vars.APP_BASE_URL }}/api/publishing/cron" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+
+  daily-analytics-sync:
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.schedule == '*/15 * * * *' && endsWith(github.event.repository.updated_at, '') ) }}
+    steps:
+      - name: Trigger /api/analytics/cron (once daily around 23:30 IST / 18:00 UTC)
+        if: ${{ secrets.CRON_SECRET != '' && vars.APP_BASE_URL != '' }}
+        run: |
+          HOUR_UTC=$(date -u +%H)
+          MIN_UTC=$(date -u +%M)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || { [ "$HOUR_UTC" = "18" ] && [ "$MIN_UTC" -lt 15 ]; }; then
+            curl -fsSL -X GET "${{ vars.APP_BASE_URL }}/api/analytics/cron" \
+              -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          else
+            echo "Skipping analytics sync outside 18:00 UTC window."
+          fi
