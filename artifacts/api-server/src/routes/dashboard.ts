@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import {
   db,
   pool,
@@ -11,6 +11,7 @@ import {
   socialAccountsTable,
   publishingJobsTable,
   publishedMediaTable,
+  mediaInsightsTable,
 } from "@workspace/db";
 import { isSupabaseAuthConfigured } from "../lib/supabase";
 import { isAIProviderConfigured } from "@workspace/ai-engine";
@@ -56,7 +57,7 @@ const MODULE_READINESS = [
     key: "analytics",
     name: "Analytics",
     phase: "Phase 7",
-    status: "planned" as const,
+    status: "active" as const,
     description:
       "Post-level and account-level Instagram insights, format-aware metrics, documented engagement rate, and weekly performance summaries.",
   },
@@ -232,6 +233,46 @@ router.get("/dashboard/summary", requireAuth, async (req, res) => {
       },
     ];
 
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const recentInsights = connectedIg
+      ? await db
+          .select()
+          .from(mediaInsightsTable)
+          .where(
+            and(
+              eq(mediaInsightsTable.workspaceId, auth.workspace.id),
+              gte(mediaInsightsTable.capturedAt, sevenDaysAgo),
+            ),
+          )
+          .orderBy(desc(mediaInsightsTable.capturedAt))
+          .limit(100)
+      : [];
+
+    const latestByMedia = new Map<string, (typeof recentInsights)[number]>();
+    for (const row of recentInsights) {
+      if (!latestByMedia.has(row.publishedMediaId)) {
+        latestByMedia.set(row.publishedMediaId, row);
+      }
+    }
+    const latestSnapshots = [...latestByMedia.values()];
+    const hasInsights = latestSnapshots.length > 0;
+    const reach7d = hasInsights
+      ? latestSnapshots.reduce((s, r) => s + (r.reach ?? 0), 0)
+      : null;
+    const saves7d = hasInsights
+      ? latestSnapshots.reduce((s, r) => s + (r.saves ?? 0), 0)
+      : null;
+    const shares7d = hasInsights
+      ? latestSnapshots.reduce((s, r) => s + (r.shares ?? 0), 0)
+      : null;
+    const validRates = latestSnapshots
+      .map((r) => (r.engagementRate !== null ? Number(r.engagementRate) : null))
+      .filter((v): v is number => v !== null);
+    const engagementRate7d =
+      validRates.length > 0
+        ? Number((validRates.reduce((s, v) => s + v, 0) / validRates.length).toFixed(4))
+        : null;
+
     res.json({
       workspaceName: auth.workspace.name,
       timezone: auth.workspace.timezone,
@@ -253,17 +294,29 @@ router.get("/dashboard/summary", requireAuth, async (req, res) => {
         title: j.title,
         format: j.format,
         scheduledFor: j.scheduledFor.toISOString(),
+        scheduledForIst: j.scheduledFor.toISOString(),
         status: j.status,
       })),
-      recentPerformance: {
-        connected: false,
-        statusMessage:
-          "Instagram account is not connected yet. Real post and account analytics will populate after Phase 5 (OAuth) and Phase 7 (Analytics).",
-        reach7d: null,
-        engagementRate7d: null,
-        saves7d: null,
-        shares7d: null,
-      },
+      recentPerformance: connectedIg
+        ? {
+            connected: true,
+            statusMessage: hasInsights
+              ? `Synced ${latestSnapshots.length} published post(s) for @${connectedIg.username} in the last 7 days.`
+              : `Connected to @${connectedIg.username}. Sync Meta Insights in Analytics after publishing posts.`,
+            reach7d,
+            engagementRate7d,
+            saves7d,
+            shares7d,
+          }
+        : {
+            connected: false,
+            statusMessage:
+              "Instagram account is not connected yet. Connect a Business or Creator account in Settings.",
+            reach7d: null,
+            engagementRate7d: null,
+            saves7d: null,
+            shares7d: null,
+          },
       systemHealth,
       recentAutomationRuns: recentRuns.map((run) => ({
         id: run.id,

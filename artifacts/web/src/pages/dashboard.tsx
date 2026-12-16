@@ -16,11 +16,19 @@ function Stat({ label, value, hint, testId }: { label: string; value: number; hi
   );
 }
 
-function Metric({ label, value }: { label: string; value?: number | null }) {
+function Metric({ label, value, isPercent }: { label: string; value?: number | null; isPercent?: boolean }) {
   return (
     <div>
       <div className="eyebrow">{label}</div>
-      <div className="mt-1.5 text-[20px] font-semibold tnum">{value == null ? <span className="text-muted-foreground/50">—</span> : value.toLocaleString("en-IN")}</div>
+      <div className="mt-1.5 text-[20px] font-semibold tnum">
+        {value == null ? (
+          <span className="text-muted-foreground/50">—</span>
+        ) : isPercent ? (
+          `${(value * 100).toFixed(2)}%`
+        ) : (
+          value.toLocaleString("en-IN")
+        )}
+      </div>
     </div>
   );
 }
@@ -51,7 +59,7 @@ export default function Dashboard() {
           <h1 className="text-[28px] leading-[1.1] font-semibold">Today's desk</h1>
         </div>
         <div className="font-mono text-[12px] text-muted-foreground" data-testid="text-current-time">
-          {fmtIst(data.currentTimeIst, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })} IST · {data.timezone}
+          {data.currentTimeIst} · {data.timezone}
         </div>
       </div>
 
@@ -80,19 +88,22 @@ export default function Dashboard() {
       <div className="grid lg:grid-cols-2 gap-5">
         <Panel title="Upcoming scheduled" eyebrow="Queue" testId="panel-upcoming">
           {data.upcomingScheduled.length === 0 ? (
-            <EmptyNote icon={<CalendarClock className="h-4 w-4" />} title="Nothing in the queue">Posts appear here once they are approved and scheduled. Publishing arrives in a later phase.</EmptyNote>
+            <EmptyNote icon={<CalendarClock className="h-4 w-4" />} title="Nothing in the queue">Posts appear here once they are approved and scheduled in Publishing.</EmptyNote>
           ) : (
             <ul className="divide-y divide-border/70 -my-2">
-              {data.upcomingScheduled.map((p) => (
-                <li key={p.id} data-testid={`row-scheduled-${p.id}`} className="flex items-center gap-4 py-3">
-                  <div className="w-16 shrink-0 font-mono text-[11.5px] tnum text-muted-foreground leading-tight">{fmtIst(p.scheduledForIst, { day: "2-digit", month: "short" })}<br />{fmtIst(p.scheduledForIst, { hour: "2-digit", minute: "2-digit", hour12: false })}</div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[13.5px] font-medium truncate">{p.title}</div>
-                    <div className="text-[12px] text-muted-foreground">{formatLabel(p.format)}</div>
-                  </div>
-                  <StatusPill status={p.status} />
-                </li>
-              ))}
+              {data.upcomingScheduled.map((p) => {
+                const slotTime = p.scheduledForIst ?? (p as { scheduledFor?: string }).scheduledFor ?? "";
+                return (
+                  <li key={p.id} data-testid={`row-scheduled-${p.id}`} className="flex items-center gap-4 py-3">
+                    <div className="w-16 shrink-0 font-mono text-[11.5px] tnum text-muted-foreground leading-tight">{fmtIst(slotTime, { day: "2-digit", month: "short" })}<br />{fmtIst(slotTime, { hour: "2-digit", minute: "2-digit", hour12: false })}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13.5px] font-medium truncate">{p.title}</div>
+                      <div className="text-[12px] text-muted-foreground">{formatLabel(p.format)}</div>
+                    </div>
+                    <StatusPill status={p.status} />
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Panel>
@@ -102,7 +113,7 @@ export default function Dashboard() {
           {perf.connected ? (
             <div className="grid grid-cols-2 gap-5">
               <Metric label="Reach" value={perf.reach7d} />
-              <Metric label="Engagement" value={perf.engagementRate7d} />
+              <Metric label="Engagement" value={perf.engagementRate7d} isPercent />
               <Metric label="Saves" value={perf.saves7d} />
               <Metric label="Shares" value={perf.shares7d} />
             </div>
@@ -131,7 +142,7 @@ export default function Dashboard() {
         <Panel title="Recent automation runs" eyebrow="Workers" testId="panel-runs"
           action={<Link href="/automation" data-testid="link-all-runs" className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">All runs <ArrowUpRight className="h-3 w-3" /></Link>}>
           {data.recentAutomationRuns.length === 0
-            ? <EmptyNote title="No runs recorded yet">Workers for research, generation and publishing come online in Phases 2–7. Their runs will be logged here.</EmptyNote>
+            ? <EmptyNote title="No runs recorded yet">Worker runs for research, generation, rendering, and publishing are logged here.</EmptyNote>
             : <RunsTable runs={data.recentAutomationRuns} compact />}
         </Panel>
       </div>
