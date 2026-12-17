@@ -3,6 +3,23 @@ import type {
   ContentSlideInput,
 } from "@workspace/content-schemas";
 
+export const RENDER_FONT_OPTIONS = [
+  { value: "DejaVu Sans", label: "DejaVu Sans (Default)" },
+  { value: "DejaVu Sans Mono", label: "DejaVu Sans Mono (Default)" },
+  { value: "Poppins", label: "Poppins" },
+  { value: "Montserrat", label: "Montserrat" },
+  { value: "Playfair Display", label: "Playfair Display" },
+  { value: "Space Grotesk", label: "Space Grotesk" },
+] as const;
+
+export function normalizeRenderFont(raw: unknown): string {
+  if (typeof raw !== "string") return "DejaVu Sans";
+  const match = RENDER_FONT_OPTIONS.find(
+    (f) => f.value.toLowerCase() === raw.trim().toLowerCase(),
+  );
+  return match ? match.value : "DejaVu Sans";
+}
+
 const PALETTE = {
   bg: "#FFFFFF",
   surface: "#F8FAFC",
@@ -82,8 +99,10 @@ export function renderSlideSvg(params: {
   brandName: string;
   pillar: string;
   targetTakeaway?: string;
+  fontFamily?: string;
 }): string {
   const { slide, totalSlides, brandName, pillar, targetTakeaway } = params;
+  const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const W = 1080;
   const H = 1350;
   const pad = 84;
@@ -137,7 +156,7 @@ export function renderSlideSvg(params: {
 
   <!-- Header row -->
   <rect x="${pad}" y="78" width="12" height="44" rx="2" fill="${accentColor}" />
-  <text x="${pad + 28}" y="110" font-family="DejaVu Sans" font-size="26" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">${escapeXml(brandName.toUpperCase())}</text>
+  <text x="${pad + 28}" y="110" font-family="${uiFont}" font-size="26" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">${escapeXml(brandName.toUpperCase())}</text>
 
   <rect x="${W - pad - 210}" y="76" width="210" height="48" rx="24" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <text x="${W - pad - 105}" y="108" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.muted}">${escapeXml(slideCounter)}</text>
@@ -149,13 +168,13 @@ export function renderSlideSvg(params: {
   <text x="${pad + 22}" y="215" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accentColor}">${escapeXml(roleLabel)}</text>
 
   <!-- Main Headline -->
-  <text font-family="DejaVu Sans" font-size="${headlineFontSize}" font-weight="700" fill="${PALETTE.ink}">
+  <text font-family="${uiFont}" font-size="${headlineFontSize}" font-weight="700" fill="${PALETTE.ink}">
     ${renderMultilineTspan(headlineLines, pad, headlineStartY, headlineLineHeight)}
   </text>
 
   ${
     bodyLines.length > 0
-      ? `<text font-family="DejaVu Sans" font-size="33" font-weight="400" fill="${PALETTE.muted}">
+      ? `<text font-family="${uiFont}" font-size="33" font-weight="400" fill="${PALETTE.muted}">
     ${renderMultilineTspan(bodyLines, pad, bodyStartY, 48)}
   </text>`
       : ""
@@ -177,7 +196,7 @@ export function renderSlideSvg(params: {
       ? `<!-- Key Takeaway Callout -->
   <rect x="${pad}" y="${H - 360}" width="${W - pad * 2}" height="184" rx="14" fill="${accentSoft}" stroke="${accentColor}" stroke-width="2" />
   <text x="${pad + 32}" y="${H - 314}" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accentColor}">${isCta ? "NEXT STEP" : "KEY TAKEAWAY"}</text>
-  <text font-family="DejaVu Sans" font-size="28" font-weight="600" fill="${PALETTE.ink}">
+  <text font-family="${uiFont}" font-size="28" font-weight="600" fill="${PALETTE.ink}">
     ${renderMultilineTspan(takeawayLines, pad + 32, H - 270, 40)}
   </text>`
       : ""
@@ -185,8 +204,8 @@ export function renderSlideSvg(params: {
 
   <!-- Footer -->
   <line x1="${pad}" y1="${H - 122}" x2="${W - pad}" y2="${H - 122}" stroke="${PALETTE.border}" stroke-width="2" />
-  <text x="${pad}" y="${H - 72}" font-family="DejaVu Sans Mono" font-size="21" fill="${PALETTE.subtle}">learntagus.com  •  @learntagus</text>
-  <text x="${W - pad}" y="${H - 72}" text-anchor="end" font-family="DejaVu Sans" font-size="21" font-weight="600" fill="${accentColor}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE FOR PREP"}</text>
+  <text x="${pad}" y="${H - 72}" font-family="DejaVu Sans Mono" font-size="21" fill="${PALETTE.subtle}">${escapeXml(brandName)}</text>
+  <text x="${W - pad}" y="${H - 72}" text-anchor="end" font-family="${uiFont}" font-size="21" font-weight="600" fill="${accentColor}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE FOR PREP"}</text>
 </svg>`;
 }
 
@@ -199,10 +218,12 @@ export function renderReelCoverSvg(params: {
   brandName: string;
   pillar: string;
   durationSec: number;
+  fontFamily?: string;
 }): string {
   const W = 1080;
   const H = 1920;
   const pad = 88;
+  const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const headlineLines = wrapText(params.coverHeadline, 18, 5);
   const objectiveLines = wrapText(params.learningObjective, 34, 4);
 
@@ -213,7 +234,7 @@ export function renderReelCoverSvg(params: {
 
   <!-- Top Brand Header -->
   <rect x="${pad}" y="120" width="14" height="48" rx="2" fill="${PALETTE.red}" />
-  <text x="${pad + 32}" y="156" font-family="DejaVu Sans" font-size="30" font-weight="700" fill="${PALETTE.ink}" letter-spacing="2">${escapeXml(params.brandName.toUpperCase())}</text>
+  <text x="${pad + 32}" y="156" font-family="${uiFont}" font-size="30" font-weight="700" fill="${PALETTE.ink}" letter-spacing="2">${escapeXml(params.brandName.toUpperCase())}</text>
 
   <rect x="${W - pad - 240}" y="118" width="240" height="52" rx="26" fill="${PALETTE.redSoft}" />
   <text x="${W - pad - 120}" y="152" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.red}">REEL  •  ${Math.round(params.durationSec)}S</text>
@@ -223,7 +244,7 @@ export function renderReelCoverSvg(params: {
   <text x="${pad + 24}" y="454" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.muted}">${escapeXml(formatPillarLabel(params.pillar))}</text>
 
   <!-- Hero Cover Headline -->
-  <text font-family="DejaVu Sans" font-size="78" font-weight="700" fill="${PALETTE.ink}">
+  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">
     ${renderMultilineTspan(headlineLines, pad, 575, 96)}
   </text>
 
@@ -231,13 +252,13 @@ export function renderReelCoverSvg(params: {
   <rect x="${pad}" y="1180" width="${W - pad * 2}" height="280" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <rect x="${pad}" y="1180" width="10" height="280" rx="5" fill="${PALETTE.green}" />
   <text x="${pad + 38}" y="1236" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.green}">WHAT YOU WILL LEARN</text>
-  <text font-family="DejaVu Sans" font-size="34" fill="${PALETTE.muted}">
+  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">
     ${renderMultilineTspan(objectiveLines, pad + 38, 1296, 48)}
   </text>
 
   <!-- Bottom Footer -->
   <line x1="${pad}" y1="${H - 180}" x2="${W - pad}" y2="${H - 180}" stroke="${PALETTE.border}" stroke-width="2" />
-  <text x="${pad}" y="${H - 118}" font-family="DejaVu Sans Mono" font-size="24" fill="${PALETTE.subtle}">learntagus.com  •  CS &amp; Placement Prep</text>
+  <text x="${pad}" y="${H - 118}" font-family="DejaVu Sans Mono" font-size="24" fill="${PALETTE.subtle}">${escapeXml(params.brandName)}</text>
 </svg>`;
 }
 
@@ -249,8 +270,10 @@ export function renderReelSceneSvg(params: {
   totalScenes: number;
   brandName: string;
   pillar: string;
+  fontFamily?: string;
 }): string {
   const { scene, totalScenes, brandName, pillar } = params;
+  const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const W = 1080;
   const H = 1920;
   const pad = 84;
@@ -271,7 +294,7 @@ export function renderReelSceneSvg(params: {
   <rect x="0" y="0" width="${W}" height="14" fill="${accent}" />
 
   <!-- Top Brand & Scene Progress -->
-  <text x="${pad}" y="130" font-family="DejaVu Sans" font-size="28" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">${escapeXml(brandName.toUpperCase())}</text>
+  <text x="${pad}" y="130" font-family="${uiFont}" font-size="28" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">${escapeXml(brandName.toUpperCase())}</text>
   <text x="${W - pad}" y="130" text-anchor="end" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.muted}">SCENE ${String(scene.sceneIndex).padStart(2, "0")} / ${String(totalScenes).padStart(2, "0")}</text>
 
   <!-- Progress Track -->
@@ -283,7 +306,7 @@ export function renderReelSceneSvg(params: {
   <text x="${pad + 22}" y="250" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}</text>
 
   <!-- On-Screen Hero Key Point -->
-  <text font-family="DejaVu Sans" font-size="68" font-weight="700" fill="${PALETTE.ink}">
+  <text font-family="${uiFont}" font-size="68" font-weight="700" fill="${PALETTE.ink}">
     ${renderMultilineTspan(heroLines, pad, 390, 84)}
   </text>
 
@@ -291,14 +314,14 @@ export function renderReelSceneSvg(params: {
   <rect x="${pad}" y="790" width="${W - pad * 2}" height="430" rx="20" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <rect x="${pad}" y="790" width="10" height="430" rx="5" fill="${accent}" />
   <text x="${pad + 38}" y="848" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${PALETTE.subtle}">EXPLANATION</text>
-  <text font-family="DejaVu Sans" font-size="34" fill="${PALETTE.ink}">
+  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, pad + 38, 908, 48)}
   </text>
 
   ${
     cueLines.length > 0
       ? `<text x="${pad}" y="1288" font-family="DejaVu Sans Mono" font-size="20" fill="${PALETTE.subtle}">VISUAL FOCUS</text>
-  <text font-family="DejaVu Sans" font-size="26" fill="${PALETTE.muted}">
+  <text font-family="${uiFont}" font-size="26" fill="${PALETTE.muted}">
     ${renderMultilineTspan(cueLines, pad, 1330, 38)}
   </text>`
       : ""
@@ -306,7 +329,7 @@ export function renderReelSceneSvg(params: {
 
   <!-- High-Contrast Timed Subtitle Bar (Instagram Safe Zone) -->
   <rect x="${pad}" y="1480" width="${W - pad * 2}" height="210" rx="18" fill="${PALETTE.ink}" />
-  <text font-family="DejaVu Sans" font-size="34" font-weight="600" fill="#FFFFFF" text-anchor="middle">
+  <text font-family="${uiFont}" font-size="34" font-weight="600" fill="#FFFFFF" text-anchor="middle">
     ${subtitleLines
       .map(
         (line, idx) =>
@@ -316,6 +339,6 @@ export function renderReelSceneSvg(params: {
   </text>
 
   <!-- Footer -->
-  <text x="${W / 2}" y="${H - 120}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" fill="${PALETTE.subtle}">@learntagus  •  learntagus.com</text>
+  <text x="${W / 2}" y="${H - 120}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" fill="${PALETTE.subtle}">${escapeXml(brandName)}</text>
 </svg>`;
 }

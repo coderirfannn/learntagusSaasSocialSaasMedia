@@ -187,6 +187,15 @@ export async function probeVideoFile(filePath: string): Promise<{
   };
 }
 
+export type ReelMotionMode = "subtle_zoom" | "dynamic_pan" | "none";
+
+export function normalizeReelMotionMode(raw: unknown): ReelMotionMode {
+  if (raw === "subtle_zoom" || raw === "dynamic_pan" || raw === "none") {
+    return raw;
+  }
+  return "subtle_zoom";
+}
+
 export async function renderSlidesToPngs(params: {
   format: Extract<ContentFormat, "carousel" | "single_image">;
   slides: ContentSlideInput[];
@@ -194,6 +203,7 @@ export async function renderSlidesToPngs(params: {
   pillar: string;
   targetTakeaway?: string;
   outDir: string;
+  fontFamily?: string;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.slides].sort((a, b) => a.slideIndex - b.slideIndex);
   if (sorted.length === 0) {
@@ -215,6 +225,7 @@ export async function renderSlidesToPngs(params: {
       brandName: params.brandName,
       pillar: params.pillar,
       targetTakeaway: params.targetTakeaway,
+      fontFamily: params.fontFamily,
     });
 
     await rasterizeSvgToPng(svg, filePath, 1080, 1350);
@@ -257,6 +268,8 @@ export async function renderReelToMp4(params: {
   pillar: string;
   outDir: string;
   audioMode?: ReelAudioMode;
+  fontFamily?: string;
+  motionMode?: ReelMotionMode;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.scenes].sort((a, b) => a.sceneIndex - b.sceneIndex);
   if (sorted.length === 0) {
@@ -294,6 +307,7 @@ export async function renderReelToMp4(params: {
     brandName: params.brandName,
     pillar: params.pillar,
     durationSec: totalDurationSec,
+    fontFamily: params.fontFamily,
   });
   await rasterizeSvgToPng(coverSvg, coverPath, 1080, 1920);
   const [coverStat, coverChecksum] = await Promise.all([
@@ -314,6 +328,7 @@ export async function renderReelToMp4(params: {
       totalScenes: sorted.length,
       brandName: params.brandName,
       pillar: params.pillar,
+      fontFamily: params.fontFamily,
     });
     await rasterizeSvgToPng(svg, sceneFile, 1080, 1920);
     scenePaths.push({
@@ -324,19 +339,8 @@ export async function renderReelToMp4(params: {
     });
   }
 
-  // 4. Build FFmpeg concat demuxer script
-  const concatLines: string[] = [];
-  for (const sp of scenePaths) {
-    concatLines.push(`file '${sp.filePath.replace(/'/g, "'\\''")}'`);
-    concatLines.push(`duration ${sp.durationSec.toFixed(3)}`);
-  }
-  // Repeat last file per FFmpeg concat demuxer specification
-  const lastScene = scenePaths[scenePaths.length - 1]!;
-  concatLines.push(`file '${lastScene.filePath.replace(/'/g, "'\\''")}'`);
-  const concatPath = path.join(params.outDir, "scenes.txt");
-  await fs.writeFile(concatPath, concatLines.join("\n") + "\n", "utf8");
-
-  // 5. Encode Instagram-compliant 1080x1920 H.264 + ElevenLabs voiceover (or synthesized chord fallback)
+  // 4. Encode video scenes with optional Ken Burns motion, then mux audio
+  const motionMode = normalizeReelMotionMode(params.motionMode);
   const videoFileName = "reel.mp4";
   const videoPath = path.join(params.outDir, videoFileName);
 
@@ -349,40 +353,123 @@ export async function renderReelToMp4(params: {
         `aevalsrc=0.022*sin(2*PI*220*t)+0.015*sin(2*PI*277.18*t)+0.012*sin(2*PI*329.63*t):s=44100:c=stereo:d=${totalDurationSec.toFixed(2)}`,
       ];
 
-  await execFileAsync(
-    ffmpegBin,
-    [
-      "-y",
-      "-f",
-      "concat",
-      "-safe",
-      "0",
-      "-i",
-      concatPath,
-      ...audioInputs,
-      "-vf",
-      "fps=15,format=yuv420p",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "ultrafast",
-      "-tune",
-      "stillimage",
-      "-threads",
-      "1",
-      "-crf",
-      "24",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "128k",
-      "-movflags",
-      "+faststart",
-      "-shortest",
-      videoPath,
-    ],
-    { timeout: 120_000 },
-  );
+  if (motionMode === "none") {
+    const concatLines: string[] = [];
+    for (const sp of scenePaths) {
+      concatLines.push(`file '${sp.filePath.replace(/'/g, "'\\''")}'`);
+      concatLines.push(`duration ${sp.durationSec.toFixed(3)}`);
+    }
+    const lastScene = scenePaths[scenePaths.length - 1]!;
+    concatLines.push(`file '${lastScene.filePath.replace(/'/g, "'\\''")}'`);
+    const concatPath = path.join(params.outDir, "scenes.txt");
+    await fs.writeFile(concatPath, concatLines.join("\n") + "\n", "utf8");
+
+    await execFileAsync(
+      ffmpegBin,
+      [
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        concatPath,
+        ...audioInputs,
+        "-vf",
+        "fps=15,format=yuv420p",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-tune",
+        "stillimage",
+        "-threads",
+        "1",
+        "-crf",
+        "24",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        videoPath,
+      ],
+      { timeout: 120_000 },
+    );
+  } else {
+    const fps = 15;
+    const clipPaths: string[] = [];
+    for (let i = 0; i < scenePaths.length; i++) {
+      const sp = scenePaths[i]!;
+      const frames = Math.max(24, Math.round(sp.durationSec * fps));
+      const clipPath = path.join(params.outDir, `clip-${String(i + 1).padStart(2, "0")}.mp4`);
+      const filter =
+        motionMode === "dynamic_pan"
+          ? `zoompan=z='1.06':x='if(eq(${i % 2},0),(iw-iw/zoom)*on/${frames},(iw-iw/zoom)*(1-on/${frames}))':y='ih/2-(ih/zoom/2)':d=${frames}:s=1080x1920:fps=${fps},format=yuv420p`
+          : `zoompan=z='min(zoom+0.0009,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=1080x1920:fps=${fps},format=yuv420p`;
+
+      await execFileAsync(
+        ffmpegBin,
+        [
+          "-y",
+          "-loop",
+          "1",
+          "-i",
+          sp.filePath,
+          "-vf",
+          filter,
+          "-t",
+          sp.durationSec.toFixed(3),
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-threads",
+          "1",
+          "-crf",
+          "24",
+          "-an",
+          clipPath,
+        ],
+        { timeout: 60_000 },
+      );
+      clipPaths.push(clipPath);
+    }
+
+    const clipConcatPath = path.join(params.outDir, "clips.txt");
+    await fs.writeFile(
+      clipConcatPath,
+      clipPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n",
+      "utf8",
+    );
+
+    await execFileAsync(
+      ffmpegBin,
+      [
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        clipConcatPath,
+        ...audioInputs,
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        videoPath,
+      ],
+      { timeout: 120_000 },
+    );
+  }
 
   const [probe, videoChecksum] = await Promise.all([
     probeVideoFile(videoPath),

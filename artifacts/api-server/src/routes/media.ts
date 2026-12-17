@@ -73,15 +73,27 @@ router.post(
       const auth = req.auth!;
       const postId = String(req.params["id"] ?? "");
 
-      const rawAudioMode =
-        (req.body as { audioMode?: unknown } | undefined)?.audioMode ??
-        req.query["audioMode"];
+      const bodyObj = (req.body ?? {}) as {
+        audioMode?: unknown;
+        fontFamily?: unknown;
+        motionMode?: unknown;
+      };
+      const rawAudioMode = bodyObj.audioMode ?? req.query["audioMode"];
       const audioMode =
         rawAudioMode === "music" ||
         rawAudioMode === "voiceover" ||
         rawAudioMode === "voiceover_music"
           ? rawAudioMode
           : "voiceover_music";
+      const fontFamily =
+        typeof bodyObj.fontFamily === "string" && bodyObj.fontFamily.trim()
+          ? bodyObj.fontFamily.trim()
+          : "DejaVu Sans";
+      const rawMotion = bodyObj.motionMode;
+      const motionMode =
+        rawMotion === "subtle_zoom" || rawMotion === "dynamic_pan" || rawMotion === "none"
+          ? rawMotion
+          : "subtle_zoom";
 
       const [post] = await db
         .select()
@@ -137,7 +149,7 @@ router.post(
               "Content-Type": "application/json",
               ...(workerSecret ? { Authorization: `Bearer ${workerSecret}` } : {}),
             },
-            body: JSON.stringify({ jobId: job.id, audioMode }),
+            body: JSON.stringify({ jobId: job.id, audioMode, fontFamily, motionMode }),
             signal: AbortSignal.timeout(55_000),
           });
           if (!dispatchRes.ok) {

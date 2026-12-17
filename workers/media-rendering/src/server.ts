@@ -2,19 +2,20 @@ import crypto from "node:crypto";
 import http from "node:http";
 import {
   normalizeReelAudioMode,
+  normalizeReelMotionMode,
+  normalizeRenderFont,
   resolveBinary,
-  type ReelAudioMode,
 } from "@workspace/media-renderer";
-import { processRenderJobById } from "./index";
+import { processRenderJobById, type RenderOptions } from "./index";
 
 const PORT = Number(process.env["PORT"] || "8080");
 const WORKER_SECRET = process.env["RENDER_WORKER_SECRET"]?.trim() || "";
 
 let renderQueue: Promise<void> = Promise.resolve();
 
-function enqueueRenderJob(jobId: string, audioMode: ReelAudioMode): void {
+function enqueueRenderJob(jobId: string, options: RenderOptions): void {
   renderQueue = renderQueue
-    .then(() => processRenderJobById(jobId, audioMode))
+    .then(() => processRenderJobById(jobId, options))
     .then(() => undefined)
     .catch((err) => {
       console.error(`[media-rendering-server] Error processing job ${jobId}:`, err);
@@ -70,16 +71,26 @@ const server = http.createServer(async (req, res) => {
     }
 
     let jobId = "";
-    let audioMode: ReelAudioMode = "voiceover_music";
+    let options: RenderOptions = {
+      audioMode: "voiceover_music",
+      fontFamily: "DejaVu Sans",
+      motionMode: "subtle_zoom",
+    };
     try {
       const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
         jobId?: unknown;
         audioMode?: unknown;
+        fontFamily?: unknown;
+        motionMode?: unknown;
       };
       if (typeof parsed.jobId === "string") {
         jobId = parsed.jobId.trim();
       }
-      audioMode = normalizeReelAudioMode(parsed.audioMode);
+      options = {
+        audioMode: normalizeReelAudioMode(parsed.audioMode),
+        fontFamily: normalizeRenderFont(parsed.fontFamily),
+        motionMode: normalizeReelMotionMode(parsed.motionMode),
+      };
     } catch {
       sendJson(res, 400, { error: "Invalid JSON body" });
       return;
@@ -93,7 +104,7 @@ const server = http.createServer(async (req, res) => {
     // Acknowledge immediately and process sequentially in isolated worker process
     sendJson(res, 202, { accepted: true, jobId });
 
-    enqueueRenderJob(jobId, audioMode);
+    enqueueRenderJob(jobId, options);
     return;
   }
 

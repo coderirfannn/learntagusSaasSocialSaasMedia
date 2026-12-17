@@ -36,6 +36,16 @@ function formatBytes(bytes: number): string {
 }
 
 type ReelAudioMode = "voiceover_music" | "voiceover" | "music";
+type ReelMotionMode = "subtle_zoom" | "dynamic_pan" | "none";
+
+const FONT_OPTIONS = [
+  { value: "DejaVu Sans", label: "DejaVu Sans (Default)" },
+  { value: "DejaVu Sans Mono", label: "DejaVu Sans Mono (Default)" },
+  { value: "Poppins", label: "Poppins" },
+  { value: "Montserrat", label: "Montserrat" },
+  { value: "Playfair Display", label: "Playfair Display" },
+  { value: "Space Grotesk", label: "Space Grotesk" },
+] as const;
 
 export function MediaPreviewPanel({
   postId,
@@ -46,6 +56,8 @@ export function MediaPreviewPanel({
   const queryClient = useQueryClient();
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [audioMode, setAudioMode] = useState<ReelAudioMode>("voiceover_music");
+  const [fontFamily, setFontFamily] = useState<string>("DejaVu Sans");
+  const [motionMode, setMotionMode] = useState<ReelMotionMode>("subtle_zoom");
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const assetsQuery = useGetContentPostAssets(postId, {
@@ -60,12 +72,22 @@ export function MediaPreviewPanel({
   });
 
   const triggerRender = useMutation({
-    mutationFn: async ({ id, mode }: { id: string; mode: ReelAudioMode }) => {
+    mutationFn: async ({
+      id,
+      mode,
+      font,
+      motion,
+    }: {
+      id: string;
+      mode: ReelAudioMode;
+      font: string;
+      motion: ReelMotionMode;
+    }) => {
       const res = await fetch(`/api/content/posts/${encodeURIComponent(id)}/render`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audioMode: mode }),
+        body: JSON.stringify({ audioMode: mode, fontFamily: font, motionMode: motion }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -131,35 +153,63 @@ export function MediaPreviewPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Font family"
+            disabled={isWorking}
+            value={fontFamily}
+            onChange={(e) => setFontFamily(e.target.value)}
+            className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
+          >
+            {FONT_OPTIONS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+
           {format === "reel" && (
-            <div
-              className="inline-flex rounded-md border border-border bg-muted p-0.5 text-[11px]"
-              role="group"
-              aria-label="Reel audio mode"
-            >
-              {(
-                [
-                  ["voiceover_music", "Voice + Music"],
-                  ["voiceover", "Voice Only"],
-                  ["music", "Music Only"],
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  disabled={isWorking}
-                  onClick={() => setAudioMode(mode)}
-                  className={`rounded px-2 py-1 font-medium transition ${
-                    audioMode === mode
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <>
+              <select
+                aria-label="Reel motion"
+                disabled={isWorking}
+                value={motionMode}
+                onChange={(e) => setMotionMode(e.target.value as ReelMotionMode)}
+                className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
+              >
+                <option value="subtle_zoom">Motion: Subtle Zoom</option>
+                <option value="dynamic_pan">Motion: Dynamic Pan</option>
+                <option value="none">Motion: Static</option>
+              </select>
+
+              <div
+                className="inline-flex rounded-md border border-border bg-muted p-0.5 text-[11px]"
+                role="group"
+                aria-label="Reel audio mode"
+              >
+                {(
+                  [
+                    ["voiceover_music", "Voice + Music"],
+                    ["voiceover", "Voice Only"],
+                    ["music", "Music Only"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={isWorking}
+                    onClick={() => setAudioMode(mode)}
+                    className={`rounded px-2 py-1 font-medium transition ${
+                      audioMode === mode
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
 
           {latestJob && (
@@ -187,7 +237,14 @@ export function MediaPreviewPanel({
             type="button"
             disabled={isWorking || hasUnsavedChanges}
             title={hasUnsavedChanges ? "Save your edits as a new version before rendering" : undefined}
-            onClick={() => triggerRender.mutate({ id: postId, mode: audioMode })}
+            onClick={() =>
+              triggerRender.mutate({
+                id: postId,
+                mode: audioMode,
+                font: fontFamily,
+                motion: motionMode,
+              })
+            }
             className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isWorking ? (
