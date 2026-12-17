@@ -18,7 +18,7 @@ export const DEFAULT_CONTENT_PILLARS: ContentPillarConfig[] = [
   { key: "placement_prep", label: "Placement Preparation", weight: 0.2 },
   { key: "cs_fundamentals", label: "CS Fundamentals", weight: 0.15 },
   { key: "programming", label: "Programming Craft", weight: 0.1 },
-  { key: "learntagus_edu", label: "Learntagus Education", weight: 0.1 },
+  { key: "tech_edu", label: "Tech & Education", weight: 0.1 },
 ];
 
 export const DEFAULT_FORMAT_ROTATION_POLICY: FormatRotationPolicyConfig = {
@@ -49,12 +49,12 @@ export const DEFAULT_POSTING_WINDOW_IST: PostingWindowIstConfig = {
 };
 
 export const DEFAULT_HASHTAGS = [
-  "#Learntagus",
   "#DSA",
   "#WebDevelopment",
   "#PlacementPreparation",
   "#ComputerScience",
   "#CodingInterview",
+  "#SoftwareEngineering",
 ];
 
 export const DEFAULT_VOICE_GUIDELINES =
@@ -64,7 +64,7 @@ export const DEFAULT_TARGET_AUDIENCE =
   "College computer science students, placement aspirants, and early-career software developers in India learning programming, DSA, web development, and CS fundamentals.";
 
 export const DEFAULT_CTA =
-  "Save this post for your next interview revision and follow @learntagus for daily CS & DSA breakdowns.";
+  "Save this post for your next revision and follow for daily tech & coding breakdowns.";
 
 export function getIstDateInfo(now: Date = new Date()): {
   dateIst: string;
@@ -112,9 +112,25 @@ export interface ActiveWorkspaceContext {
   role: "owner" | "admin" | "editor" | "viewer";
 }
 
+function deriveBrandName(userEmail: string, fullName?: string | null): string {
+  const cleanFull = fullName?.trim();
+  if (cleanFull) return cleanFull.slice(0, 80);
+  const local = (userEmail.split("@")[0] ?? "")
+    .replace(/[._-]+/g, " ")
+    .replace(/\d+/g, "")
+    .trim();
+  if (!local) return "My Brand";
+  return local
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ")
+    .slice(0, 80);
+}
+
 export async function ensureUserWorkspace(
   userId: string,
   userEmail: string,
+  fullName?: string | null,
 ): Promise<ActiveWorkspaceContext> {
   const existing = await db
     .select({
@@ -146,13 +162,15 @@ export async function ensureUserWorkspace(
   }
 
   const slugSuffix = userId.slice(0, 8).toLowerCase();
-  const slug = `learntagus-${slugSuffix}`;
+  const slug = `studio-${slugSuffix}`;
+  const brandName = deriveBrandName(userEmail, fullName);
+  const workspaceName = `${brandName} Studio`;
 
   const created = await db.transaction(async (tx) => {
     const [workspace] = await tx
       .insert(workspacesTable)
       .values({
-        name: "Learntagus Social Studio",
+        name: workspaceName,
         slug,
         timezone: "Asia/Kolkata",
         createdBy: userId,
@@ -167,7 +185,7 @@ export async function ensureUserWorkspace(
 
     await tx.insert(brandProfilesTable).values({
       workspaceId: workspace.id,
-      brandName: "Learntagus",
+      brandName,
       voiceGuidelines: DEFAULT_VOICE_GUIDELINES,
       targetAudience: DEFAULT_TARGET_AUDIENCE,
       contentPillars: DEFAULT_CONTENT_PILLARS,
@@ -181,7 +199,7 @@ export async function ensureUserWorkspace(
     await tx.insert(brandTemplatesTable).values([
       {
         workspaceId: workspace.id,
-        name: "Learntagus Explainer Reel",
+        name: "Explainer Reel",
         format: "reel",
         templateKey: "learntagus-explainer-reel-v1",
         version: 1,
@@ -198,7 +216,7 @@ export async function ensureUserWorkspace(
       },
       {
         workspaceId: workspace.id,
-        name: "Learntagus Concept Carousel",
+        name: "Concept Carousel",
         format: "carousel",
         templateKey: "learntagus-concept-carousel-v1",
         version: 1,
@@ -212,7 +230,7 @@ export async function ensureUserWorkspace(
       },
       {
         workspaceId: workspace.id,
-        name: "Learntagus Insight Single Post",
+        name: "Insight Single Post",
         format: "single_image",
         templateKey: "learntagus-insight-single-v1",
         version: 1,
@@ -231,7 +249,7 @@ export async function ensureUserWorkspace(
       eventType: "workspace.initialized",
       entityType: "workspace",
       entityId: workspace.id,
-      message: `Initialized Learntagus Social Studio workspace for ${userEmail} (Asia/Kolkata, 1 primary post/day).`,
+      message: `Initialized ${workspaceName} workspace for ${userEmail} (Asia/Kolkata, 1 primary post/day).`,
       metadata: {
         phase: "phase_1",
         timezone: "Asia/Kolkata",

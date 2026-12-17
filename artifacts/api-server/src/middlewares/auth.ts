@@ -160,6 +160,7 @@ export async function requireAuth(
     const { workspace, role } = await ensureUserWorkspace(
       supaUser.id,
       supaUser.email,
+      fullName,
     );
 
     const ctx: AuthenticatedRequestContext = {
