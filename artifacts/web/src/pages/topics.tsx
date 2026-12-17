@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Play, Plus, Search, Trash2, ArrowUp, X, RotateCcw, Loader2 } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, Play, Plus, Search, Trash2, ArrowUp, X, RotateCcw, Loader2, SlidersHorizontal } from "lucide-react";
 import {
+  useGetWorkspace, getGetWorkspaceQueryKey,
   useListTopics, getListTopicsQueryKey, useGetTopicDetail, getGetTopicDetailQueryKey, useSubmitTopicFeedback,
   useTriggerResearchRun, useListResearchRuns, getListResearchRunsQueryKey, useListResearchSources, getListResearchSourcesQueryKey,
   useCreateResearchSource, useDeleteResearchSource, getGetDashboardSummaryQueryKey,
@@ -15,11 +16,59 @@ import { useToast } from "@/hooks/use-toast";
 import { apiErrorMessage, formatLabel, fmtIst, humanize, duration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const PILLARS = [
-  { key: "dsa", label: "DSA" }, { key: "web_dev", label: "Web Development" }, { key: "placement_prep", label: "Placement Preparation" },
-  { key: "cs_fundamentals", label: "CS Fundamentals" }, { key: "programming", label: "Programming Craft" }, { key: "learntagus_edu", label: "Learntagus Education" },
+export interface PillarItem {
+  key: string;
+  label: string;
+  weight: number;
+}
+
+const FALLBACK_PILLARS: PillarItem[] = [
+  { key: "dsa", label: "Data Structures & Algorithms", weight: 0.25 },
+  { key: "web_dev", label: "Web Development", weight: 0.2 },
+  { key: "placement_prep", label: "Placement Preparation", weight: 0.2 },
+  { key: "cs_fundamentals", label: "CS Fundamentals", weight: 0.15 },
+  { key: "programming", label: "Programming Craft", weight: 0.1 },
+  { key: "tech_edu", label: "Tech & Education", weight: 0.1 },
 ];
-const pillarLabel = (k?: string | null) => (k ? PILLARS.find((p) => p.key === k)?.label ?? humanize(k) : "All pillars");
+
+function useWorkspacePillars() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const ws = useGetWorkspace({ query: { queryKey: getGetWorkspaceQueryKey() } });
+  const pillars: PillarItem[] = ws.data?.brandProfile.contentPillars?.length
+    ? ws.data.brandProfile.contentPillars
+    : FALLBACK_PILLARS;
+  const canEdit = ws.data ? ws.data.workspace.role !== "viewer" && ws.data.workspace.role !== "editor" : false;
+
+  const pillarLabel = (k?: string | null) =>
+    k ? pillars.find((p) => p.key === k)?.label ?? humanize(k) : "All pillars";
+
+  const save = useMutation({
+    mutationFn: async (nextPillars: PillarItem[]) => {
+      const res = await fetch("/api/workspace/brand-profile", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contentPillars: nextPillars }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Failed to update pillars (${res.status})`);
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: getGetWorkspaceQueryKey() });
+      qc.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+      qc.invalidateQueries({ queryKey: getListTopicsQueryKey() });
+    },
+    onError: (err) => {
+      toast({ title: "Could not update pillars", description: apiErrorMessage(err), variant: "destructive" });
+    },
+  });
+
+  return { pillars, pillarLabel, canEdit, savePillars: save.mutateAsync, savingPillars: save.isPending };
+}
 const STATUSES: (ListTopicsStatus | "all")[] = ["all", "prioritized", "shortlisted", "discovered", "used", "rejected"];
 const FORMATS: ListTopicsFormat[] = ["reel", "carousel", "single_image"];
 const SOURCE_TYPES: ResearchSourceInputSourceType[] = ["documentation", "curriculum", "rss", "trend_query", "manual_seed"];
@@ -57,7 +106,10 @@ export default function TopicsPage() {
   const [pillarFocus, setPillarFocus] = useState("");
   const [maxTopics, setMaxTopics] = useState(4);
   const [selected, setSelected] = useState<string | null>(null);
+  const [pillarsOpen, setPillarsOpen] = useState(false);
+  const [newPillarLabel, setNewPillarLabel] = useState("");
   const trigger = useTriggerResearchRun();
+  const { pillars, pillarLabel, canEdit, savePillars, savingPillars } = useWorkspacePillars();
 
   const invalidateTopics = () => {
     qc.invalidateQueries({ queryKey: getListTopicsQueryKey() });
@@ -88,8 +140,11 @@ export default function TopicsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <select data-testid="select-pillar-focus" className={ctl} value={pillarFocus} onChange={(e) => setPillarFocus(e.target.value)} disabled={trigger.isPending}>
               <option value="">All Pillars</option>
-              {PILLARS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+              {pillars.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
             </select>
+            <button type="button" data-testid="button-manage-pillars" onClick={() => setPillarsOpen(true)} className={cn(btnGhost, "h-9 px-3")}>
+              <SlidersHorizontal className="h-3.5 w-3.5" /> Pillars
+            </button>
             <select data-testid="select-max-topics" className={cn(ctl, "font-mono")} value={maxTopics} onChange={(e) => setMaxTopics(Number(e.target.value))} disabled={trigger.isPending}>
               {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} topics</option>)}
             </select>
@@ -121,6 +176,76 @@ export default function TopicsPage() {
       {tab === "runs" && <RunsSection />}
 
       <TopicSheet id={selected} onClose={() => setSelected(null)} onChanged={invalidateTopics} />
+
+      <Dialog open={pillarsOpen} onOpenChange={setPillarsOpen}>
+        <DialogContent className="sm:max-w-[480px] bg-background">
+          <DialogTitle className="text-[17px] font-semibold">Content pillars</DialogTitle>
+          <DialogDescription className="text-[13px] text-muted-foreground -mt-1">
+            Add or remove the topic categories used for AI research and scoring in your workspace.
+          </DialogDescription>
+          <div className="space-y-4 mt-2">
+            <ul className="divide-y divide-border/70 rounded-lg border border-border max-h-64 overflow-y-auto">
+              {pillars.map((p) => (
+                <li key={p.key} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{p.label}</div>
+                    <div className="font-mono text-[10.5px] text-muted-foreground">{p.key} · {Math.round((p.weight <= 1 ? p.weight * 100 : p.weight))}%</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canEdit || savingPillars || pillars.length <= 1}
+                    title={pillars.length <= 1 ? "At least 1 pillar is required" : "Remove pillar"}
+                    onClick={async () => {
+                      const next = pillars.filter((item) => item.key !== p.key);
+                      if (next.length === 0) return;
+                      await savePillars(next);
+                      if (pillarFocus === p.key) setPillarFocus("");
+                      toast({ title: "Pillar removed", description: p.label });
+                    }}
+                    className="rounded p-1 text-muted-foreground hover:text-brand-red hover:bg-brand-red/8 disabled:opacity-40"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {canEdit ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const label = newPillarLabel.trim();
+                  const key = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+                  if (!label || !key) return;
+                  if (pillars.some((p) => p.key === key)) {
+                    toast({ title: "Pillar already exists", variant: "destructive" });
+                    return;
+                  }
+                  const avgWeight = Number((1 / (pillars.length + 1)).toFixed(4));
+                  await savePillars([...pillars, { key, label, weight: avgWeight }]);
+                  setNewPillarLabel("");
+                  toast({ title: "Pillar added", description: label });
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  data-testid="input-new-pillar"
+                  className={cn(ctl, "flex-1")}
+                  maxLength={80}
+                  value={newPillarLabel}
+                  onChange={(e) => setNewPillarLabel(e.target.value)}
+                  placeholder="e.g. AI Tools, System Design, Marketing"
+                />
+                <button type="submit" disabled={!newPillarLabel.trim() || savingPillars} className={btnDark}>
+                  <Plus className="h-3.5 w-3.5" /> Add
+                </button>
+              </form>
+            ) : (
+              <p className="text-[12px] text-muted-foreground">Only workspace owners and admins can edit pillars.</p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -143,6 +268,7 @@ function useFeedback(onChanged: () => void) {
 }
 
 function TopicQueue({ onSelect, onChanged }: { onSelect: (id: string) => void; onChanged: () => void }) {
+  const { pillars, pillarLabel } = useWorkspacePillars();
   const [status, setStatus] = useState<ListTopicsStatus | "all">("all");
   const [pillar, setPillar] = useState("");
   const [format, setFormat] = useState<ListTopicsFormat | "">("");
@@ -170,7 +296,7 @@ function TopicQueue({ onSelect, onChanged }: { onSelect: (id: string) => void; o
         </div>
         <div className="flex flex-wrap gap-2 lg:ml-auto">
           <select data-testid="select-filter-pillar" className={ctl} value={pillar} onChange={(e) => setPillar(e.target.value)}>
-            <option value="">All pillars</option>{PILLARS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            <option value="">All pillars</option>{pillars.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
           <select data-testid="select-filter-format" className={ctl} value={format} onChange={(e) => setFormat(e.target.value as ListTopicsFormat | "")}>
             <option value="">All formats</option>{FORMATS.map((f) => <option key={f} value={f}>{formatLabel(f)}</option>)}
@@ -242,6 +368,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function TopicSheet({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
+  const { pillarLabel } = useWorkspacePillars();
   const detail = useGetTopicDetail(id ?? "", { query: { enabled: !!id, queryKey: getGetTopicDetailQueryKey(id ?? "") } });
   const fb = useFeedback(onChanged);
   const [action, setAction] = useState<TopicFeedbackInputAction>("note");
@@ -343,12 +470,13 @@ function TopicSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
 function SourcesSection() {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { pillars, pillarLabel } = useWorkspacePillars();
   const sources = useListResearchSources({ query: { queryKey: getListResearchSourcesQueryKey() } });
   const create = useCreateResearchSource();
   const del = useDeleteResearchSource();
   const [open, setOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const empty = { name: "", sourceType: "documentation" as ResearchSourceInputSourceType, url: "", pillar: "dsa", reliabilityWeight: "0.8" };
+  const empty = { name: "", sourceType: "documentation" as ResearchSourceInputSourceType, url: "", pillar: pillars[0]?.key ?? "dsa", reliabilityWeight: "0.8" };
   const [f, setF] = useState(empty);
   const refresh = () => qc.invalidateQueries({ queryKey: getListResearchSourcesQueryKey() });
 
@@ -419,7 +547,7 @@ function SourcesSection() {
                 </select></label>
               <label className="block"><span className="text-[12.5px] font-medium">Pillar</span>
                 <select data-testid="select-source-pillar" className={cn(ctl, "w-full mt-1.5")} value={f.pillar} onChange={(e) => setF({ ...f, pillar: e.target.value })}>
-                  {PILLARS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+                  {pillars.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
                 </select></label>
             </div>
             <label className="block"><span className="text-[12.5px] font-medium">URL <span className="text-muted-foreground font-normal">optional</span></span>
@@ -438,6 +566,7 @@ function SourcesSection() {
 }
 
 function RunsSection() {
+  const { pillarLabel } = useWorkspacePillars();
   const params = { limit: 50 };
   const runs = useListResearchRuns(params, { query: { queryKey: getListResearchRunsQueryKey(params), refetchInterval: 30000 } });
   return (

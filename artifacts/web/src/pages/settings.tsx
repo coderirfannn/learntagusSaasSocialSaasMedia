@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, Plus, X } from "lucide-react";
 import { useGetWorkspace, getGetWorkspaceQueryKey, useUpdateBrandProfile, useListBrandTemplates, getListBrandTemplatesQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 import { InstagramSection } from "@/components/instagram-section";
 import { PageHeader, Panel, StatusPill, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
@@ -28,7 +28,29 @@ export default function SettingsPage() {
   const update = useUpdateBrandProfile();
 
   const [f, setF] = useState({ brandName: "", voiceGuidelines: "", targetAudience: "", hashtags: "", defaultCta: "", hour: 19, minute: 0 });
+  const [newPillar, setNewPillar] = useState("");
   const [dirty, setDirty] = useState(false);
+
+  const savePillars = useMutation({
+    mutationFn: async (nextPillars: Array<{ key: string; label: string; weight: number }>) => {
+      const res = await fetch("/api/workspace/brand-profile", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contentPillars: nextPillars }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Failed to update pillars (${res.status})`);
+      }
+      return res.json();
+    },
+    onSuccess: (profile) => {
+      qc.setQueryData(getGetWorkspaceQueryKey(), (old: typeof ws.data) => (old ? { ...old, brandProfile: profile } : old));
+      qc.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    },
+    onError: (err) => toast({ title: "Could not update pillars", description: apiErrorMessage(err), variant: "destructive" }),
+  });
   const initFor = useRef<string | null>(null);
   const bp = ws.data?.brandProfile;
   useEffect(() => {
@@ -133,21 +155,78 @@ export default function SettingsPage() {
                 {Object.keys(schedule).length === 0 && <li className="p-5"><EmptyNote title="No rotation defined" /></li>}
               </ul>
             </Panel>
-            {brandProfile.contentPillars.length > 0 && (
-              <Panel title="Content pillars" eyebrow="Weighting" testId="panel-pillars">
-                <ul className="space-y-3">
-                  {brandProfile.contentPillars.map((p) => {
-                    const pct = Math.max(0, Math.min(p.weight <= 1 ? p.weight * 100 : p.weight, 100));
-                    return (
-                      <li key={p.key}>
-                        <div className="flex justify-between text-[12.5px]"><span>{p.label}</span><span className="font-mono tnum text-muted-foreground">{Math.round(pct)}%</span></div>
-                        <div className="mt-1.5 h-1 rounded-full bg-secondary overflow-hidden"><div className="h-full bg-foreground origin-left" style={{ transform: `scaleX(${pct / 100})` }} /></div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Panel>
-            )}
+            <Panel title="Content pillars" eyebrow="Weighting" testId="panel-pillars">
+              <ul className="space-y-3">
+                {brandProfile.contentPillars.map((p) => {
+                  const pct = Math.max(0, Math.min(p.weight <= 1 ? p.weight * 100 : p.weight, 100));
+                  return (
+                    <li key={p.key} className="group">
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <span className="truncate">{p.label}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono tnum text-muted-foreground">{Math.round(pct)}%</span>
+                          {canEdit && brandProfile.contentPillars.length > 1 && (
+                            <button
+                              type="button"
+                              disabled={savePillars.isPending}
+                              title="Remove pillar"
+                              onClick={() => {
+                                const next = brandProfile.contentPillars.filter((item) => item.key !== p.key);
+                                savePillars.mutate(next, {
+                                  onSuccess: () => toast({ title: "Pillar removed", description: p.label }),
+                                });
+                              }}
+                              className="rounded p-0.5 text-muted-foreground hover:text-brand-red hover:bg-brand-red/8 disabled:opacity-40"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="mt-1.5 h-1 rounded-full bg-secondary overflow-hidden"><div className="h-full bg-foreground origin-left" style={{ transform: `scaleX(${pct / 100})` }} /></div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {canEdit && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const label = newPillar.trim();
+                    const key = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+                    if (!label || !key) return;
+                    if (brandProfile.contentPillars.some((p) => p.key === key)) {
+                      toast({ title: "Pillar already exists", variant: "destructive" });
+                      return;
+                    }
+                    const avgWeight = Number((1 / (brandProfile.contentPillars.length + 1)).toFixed(4));
+                    savePillars.mutate([...brandProfile.contentPillars, { key, label, weight: avgWeight }], {
+                      onSuccess: () => {
+                        setNewPillar("");
+                        toast({ title: "Pillar added", description: label });
+                      },
+                    });
+                  }}
+                  className="mt-4 pt-3 border-t border-border/70 flex gap-2"
+                >
+                  <input
+                    data-testid="input-settings-new-pillar"
+                    className={cn(field, "h-9 flex-1 text-[12.5px]")}
+                    maxLength={80}
+                    value={newPillar}
+                    onChange={(e) => setNewPillar(e.target.value)}
+                    placeholder="Add pillar (e.g. AI Tools)"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newPillar.trim() || savePillars.isPending}
+                    className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-foreground text-background text-[12px] font-medium hover:bg-foreground/90 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add
+                  </button>
+                </form>
+              )}
+            </Panel>
           </div>
         </div>
 

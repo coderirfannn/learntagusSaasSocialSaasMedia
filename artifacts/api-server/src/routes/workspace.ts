@@ -119,6 +119,43 @@ router.patch(
         updates.postingWindowIst = parsed.data.postingWindowIst;
       }
 
+      const rawPillars = (req.body as { contentPillars?: unknown } | undefined)?.contentPillars;
+      if (rawPillars !== undefined) {
+        if (!Array.isArray(rawPillars) || rawPillars.length === 0 || rawPillars.length > 20) {
+          res.status(400).json({
+            error: "contentPillars must be an array of 1 to 20 pillars.",
+            code: "VALIDATION_ERROR",
+          });
+          return;
+        }
+        const seenKeys = new Set<string>();
+        const normalizedPillars: Array<{ key: string; label: string; weight: number }> = [];
+        for (const item of rawPillars) {
+          if (typeof item !== "object" || item === null) {
+            res.status(400).json({ error: "Invalid content pillar entry.", code: "VALIDATION_ERROR" });
+            return;
+          }
+          const rawKey = typeof (item as { key?: unknown }).key === "string" ? (item as { key: string }).key.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") : "";
+          const rawLabel = typeof (item as { label?: unknown }).label === "string" ? (item as { label: string }).label.trim() : "";
+          const rawWeight = Number((item as { weight?: unknown }).weight ?? 0);
+          if (!rawKey || !rawLabel || !Number.isFinite(rawWeight) || rawWeight < 0) {
+            res.status(400).json({ error: "Each pillar requires a valid key, label, and non-negative weight.", code: "VALIDATION_ERROR" });
+            return;
+          }
+          if (seenKeys.has(rawKey)) continue;
+          seenKeys.add(rawKey);
+          normalizedPillars.push({ key: rawKey, label: rawLabel.slice(0, 80), weight: rawWeight });
+        }
+        if (normalizedPillars.length === 0) {
+          res.status(400).json({ error: "At least one content pillar is required.", code: "VALIDATION_ERROR" });
+          return;
+        }
+        const totalWeight = normalizedPillars.reduce((acc, p) => acc + p.weight, 0);
+        updates.contentPillars = totalWeight > 0
+          ? normalizedPillars.map((p) => ({ ...p, weight: Number((p.weight / totalWeight).toFixed(4)) }))
+          : normalizedPillars.map((p) => ({ ...p, weight: Number((1 / normalizedPillars.length).toFixed(4)) }));
+      }
+
       const [updated] = await db
         .update(brandProfilesTable)
         .set(updates)
