@@ -47,6 +47,14 @@ const FONT_OPTIONS = [
   { value: "Space Grotesk", label: "Space Grotesk" },
 ] as const;
 
+const THEME_OPTIONS = [
+  { value: "light_editorial", label: "Theme: Clean Light (Default)" },
+  { value: "dark_neon", label: "Theme: Dark Neon" },
+  { value: "midnight_emerald", label: "Theme: Midnight Tech" },
+  { value: "warm_cream", label: "Theme: Warm Paper" },
+  { value: "royal_indigo", label: "Theme: Royal Indigo" },
+] as const;
+
 export function MediaPreviewPanel({
   postId,
   format,
@@ -58,6 +66,7 @@ export function MediaPreviewPanel({
   const [audioMode, setAudioMode] = useState<ReelAudioMode>("voiceover_music");
   const [fontFamily, setFontFamily] = useState<string>("DejaVu Sans");
   const [motionMode, setMotionMode] = useState<ReelMotionMode>("subtle_zoom");
+  const [theme, setTheme] = useState<string>("light_editorial");
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const assetsQuery = useGetContentPostAssets(postId, {
@@ -77,17 +86,19 @@ export function MediaPreviewPanel({
       mode,
       font,
       motion,
+      renderTheme,
     }: {
       id: string;
       mode: ReelAudioMode;
       font: string;
       motion: ReelMotionMode;
+      renderTheme: string;
     }) => {
       const res = await fetch(`/api/content/posts/${encodeURIComponent(id)}/render`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audioMode: mode, fontFamily: font, motionMode: motion }),
+        body: JSON.stringify({ audioMode: mode, fontFamily: font, motionMode: motion, theme: renderTheme }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -154,6 +165,20 @@ export function MediaPreviewPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Render theme"
+            disabled={isWorking}
+            value={theme}
+            onChange={(e) => setTheme(e.target.value)}
+            className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
+          >
+            {THEME_OPTIONS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+
           <select
             aria-label="Font family"
             disabled={isWorking}
@@ -243,6 +268,7 @@ export function MediaPreviewPanel({
                 mode: audioMode,
                 font: fontFamily,
                 motion: motionMode,
+                renderTheme: theme,
               })
             }
             className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"

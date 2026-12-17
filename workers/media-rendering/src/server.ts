@@ -4,6 +4,7 @@ import {
   normalizeReelAudioMode,
   normalizeReelMotionMode,
   normalizeRenderFont,
+  normalizeRenderTheme,
   resolveBinary,
 } from "@workspace/media-renderer";
 import { processRenderJobById, type RenderOptions } from "./index";
@@ -75,6 +76,7 @@ const server = http.createServer(async (req, res) => {
       audioMode: "voiceover_music",
       fontFamily: "DejaVu Sans",
       motionMode: "subtle_zoom",
+      theme: "light_editorial",
     };
     try {
       const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
@@ -82,6 +84,7 @@ const server = http.createServer(async (req, res) => {
         audioMode?: unknown;
         fontFamily?: unknown;
         motionMode?: unknown;
+        theme?: unknown;
       };
       if (typeof parsed.jobId === "string") {
         jobId = parsed.jobId.trim();
@@ -90,6 +93,7 @@ const server = http.createServer(async (req, res) => {
         audioMode: normalizeReelAudioMode(parsed.audioMode),
         fontFamily: normalizeRenderFont(parsed.fontFamily),
         motionMode: normalizeReelMotionMode(parsed.motionMode),
+        theme: normalizeRenderTheme(parsed.theme),
       };
     } catch {
       sendJson(res, 400, { error: "Invalid JSON body" });

@@ -204,6 +204,7 @@ export async function renderSlidesToPngs(params: {
   targetTakeaway?: string;
   outDir: string;
   fontFamily?: string;
+  theme?: string;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.slides].sort((a, b) => a.slideIndex - b.slideIndex);
   if (sorted.length === 0) {
@@ -226,6 +227,7 @@ export async function renderSlidesToPngs(params: {
       pillar: params.pillar,
       targetTakeaway: params.targetTakeaway,
       fontFamily: params.fontFamily,
+      theme: params.theme,
     });
 
     await rasterizeSvgToPng(svg, filePath, 1080, 1350);
@@ -270,6 +272,7 @@ export async function renderReelToMp4(params: {
   audioMode?: ReelAudioMode;
   fontFamily?: string;
   motionMode?: ReelMotionMode;
+  theme?: string;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.scenes].sort((a, b) => a.sceneIndex - b.sceneIndex);
   if (sorted.length === 0) {
@@ -308,6 +311,7 @@ export async function renderReelToMp4(params: {
     pillar: params.pillar,
     durationSec: totalDurationSec,
     fontFamily: params.fontFamily,
+    theme: params.theme,
   });
   await rasterizeSvgToPng(coverSvg, coverPath, 1080, 1920);
   const [coverStat, coverChecksum] = await Promise.all([
@@ -329,6 +333,7 @@ export async function renderReelToMp4(params: {
       brandName: params.brandName,
       pillar: params.pillar,
       fontFamily: params.fontFamily,
+      theme: params.theme,
     });
     await rasterizeSvgToPng(svg, sceneFile, 1080, 1920);
     scenePaths.push({

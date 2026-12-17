@@ -20,17 +20,102 @@ export function normalizeRenderFont(raw: unknown): string {
   return match ? match.value : "DejaVu Sans";
 }
 
-const PALETTE = {
-  bg: "#FFFFFF",
-  surface: "#F8FAFC",
-  border: "#E5E7EB",
-  ink: "#101828",
-  muted: "#475467",
-  subtle: "#667085",
-  red: "#E5484D",
-  redSoft: "#FEF2F2",
-  green: "#16A36A",
-  greenSoft: "#ECFDF3",
+export const RENDER_THEME_OPTIONS = [
+  { value: "light_editorial", label: "Theme: Clean Light (Default)" },
+  { value: "dark_neon", label: "Theme: Dark Neon" },
+  { value: "midnight_emerald", label: "Theme: Midnight Tech" },
+  { value: "warm_cream", label: "Theme: Warm Paper" },
+  { value: "royal_indigo", label: "Theme: Royal Indigo" },
+] as const;
+
+export type RenderThemeId = (typeof RENDER_THEME_OPTIONS)[number]["value"];
+
+export function normalizeRenderTheme(raw: unknown): RenderThemeId {
+  if (typeof raw !== "string") return "light_editorial";
+  const match = RENDER_THEME_OPTIONS.find((t) => t.value === raw.trim());
+  return match ? match.value : "light_editorial";
+}
+
+interface RenderPalette {
+  bg: string;
+  surface: string;
+  border: string;
+  ink: string;
+  muted: string;
+  subtle: string;
+  red: string;
+  redSoft: string;
+  green: string;
+  greenSoft: string;
+  subtitleBg: string;
+}
+
+const THEME_PALETTES: Record<RenderThemeId, RenderPalette> = {
+  light_editorial: {
+    bg: "#FFFFFF",
+    surface: "#F8FAFC",
+    border: "#E5E7EB",
+    ink: "#101828",
+    muted: "#475467",
+    subtle: "#667085",
+    red: "#E5484D",
+    redSoft: "#FEF2F2",
+    green: "#16A36A",
+    greenSoft: "#ECFDF3",
+    subtitleBg: "#101828",
+  },
+  dark_neon: {
+    bg: "#0B0F19",
+    surface: "#111827",
+    border: "#1F2937",
+    ink: "#F9FAFB",
+    muted: "#CBD5E1",
+    subtle: "#94A3B8",
+    red: "#38BDF8",
+    redSoft: "#0C4A6E",
+    green: "#A78BFA",
+    greenSoft: "#3B0764",
+    subtitleBg: "#020617",
+  },
+  midnight_emerald: {
+    bg: "#0F172A",
+    surface: "#1E293B",
+    border: "#334155",
+    ink: "#F8FAFC",
+    muted: "#CBD5E1",
+    subtle: "#94A3B8",
+    red: "#10B981",
+    redSoft: "#064E3B",
+    green: "#F59E0B",
+    greenSoft: "#451A03",
+    subtitleBg: "#020617",
+  },
+  warm_cream: {
+    bg: "#FAF7F2",
+    surface: "#F3EDE2",
+    border: "#E5DCCB",
+    ink: "#1C1917",
+    muted: "#57534E",
+    subtle: "#78716C",
+    red: "#EA580C",
+    redSoft: "#FFEDD5",
+    green: "#15803D",
+    greenSoft: "#DCFCE7",
+    subtitleBg: "#1C1917",
+  },
+  royal_indigo: {
+    bg: "#1E1B4B",
+    surface: "#2E2A6E",
+    border: "#4338CA",
+    ink: "#EEF2FF",
+    muted: "#C7D2FE",
+    subtle: "#A5B4FC",
+    red: "#F472B6",
+    redSoft: "#831843",
+    green: "#38BDF8",
+    greenSoft: "#0C4A6E",
+    subtitleBg: "#0F0D2E",
+  },
 };
 
 function escapeXml(str: string): string {
@@ -100,8 +185,10 @@ export function renderSlideSvg(params: {
   pillar: string;
   targetTakeaway?: string;
   fontFamily?: string;
+  theme?: string;
 }): string {
   const { slide, totalSlides, brandName, pillar, targetTakeaway } = params;
+  const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const W = 1080;
   const H = 1350;
@@ -219,10 +306,12 @@ export function renderReelCoverSvg(params: {
   pillar: string;
   durationSec: number;
   fontFamily?: string;
+  theme?: string;
 }): string {
   const W = 1080;
   const H = 1920;
   const pad = 88;
+  const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const headlineLines = wrapText(params.coverHeadline, 18, 5);
   const objectiveLines = wrapText(params.learningObjective, 34, 4);
@@ -271,8 +360,10 @@ export function renderReelSceneSvg(params: {
   brandName: string;
   pillar: string;
   fontFamily?: string;
+  theme?: string;
 }): string {
   const { scene, totalScenes, brandName, pillar } = params;
+  const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const W = 1080;
   const H = 1920;
@@ -328,7 +419,7 @@ export function renderReelSceneSvg(params: {
   }
 
   <!-- High-Contrast Timed Subtitle Bar (Instagram Safe Zone) -->
-  <rect x="${pad}" y="1480" width="${W - pad * 2}" height="210" rx="18" fill="${PALETTE.ink}" />
+  <rect x="${pad}" y="1480" width="${W - pad * 2}" height="210" rx="18" fill="${PALETTE.subtitleBg}" />
   <text font-family="${uiFont}" font-size="34" font-weight="600" fill="#FFFFFF" text-anchor="middle">
     ${subtitleLines
       .map(
