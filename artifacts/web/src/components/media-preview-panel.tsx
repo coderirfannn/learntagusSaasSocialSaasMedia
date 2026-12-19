@@ -125,6 +125,7 @@ export function MediaPreviewPanel({
     },
     onSuccess: () => {
       setRenderError(null);
+      setShowLivePreview(false);
       void queryClient.invalidateQueries({
         queryKey: getGetContentPostAssetsQueryKey(postId),
       });
@@ -219,7 +220,7 @@ export function MediaPreviewPanel({
     );
   }, [previewData, format, brandName, fontFamily, theme, templateId]);
 
-  const livePreviewActive = Boolean(previewData && liveSvgList.length > 0 && (showLivePreview || assets.length === 0));
+  const livePreviewActive = Boolean(!isWorking && previewData && liveSvgList.length > 0 && (showLivePreview || assets.length === 0));
   const safePreviewIdx = Math.min(previewIdx, Math.max(0, liveSvgList.length - 1));
   const currentLiveSvg = liveSvgList[safePreviewIdx] ?? null;
 
