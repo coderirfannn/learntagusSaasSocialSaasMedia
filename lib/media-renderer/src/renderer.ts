@@ -206,6 +206,7 @@ export async function renderSlidesToPngs(params: {
   fontFamily?: string;
   theme?: string;
   templateId?: string;
+  logoUrl?: string | null;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.slides].sort((a, b) => a.slideIndex - b.slideIndex);
   if (sorted.length === 0) {
@@ -230,6 +231,7 @@ export async function renderSlidesToPngs(params: {
       fontFamily: params.fontFamily,
       theme: params.theme,
       templateId: params.templateId,
+      logoUrl: params.logoUrl,
     });
 
     await rasterizeSvgToPng(svg, filePath, 1080, 1350);
@@ -276,6 +278,7 @@ export async function renderReelToMp4(params: {
   motionMode?: ReelMotionMode;
   theme?: string;
   templateId?: string;
+  logoUrl?: string | null;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.scenes].sort((a, b) => a.sceneIndex - b.sceneIndex);
   if (sorted.length === 0) {
@@ -316,6 +319,7 @@ export async function renderReelToMp4(params: {
     fontFamily: params.fontFamily,
     theme: params.theme,
     templateId: params.templateId,
+    logoUrl: params.logoUrl,
   });
   await rasterizeSvgToPng(coverSvg, coverPath, 1080, 1920);
   const [coverStat, coverChecksum] = await Promise.all([
@@ -339,6 +343,7 @@ export async function renderReelToMp4(params: {
       fontFamily: params.fontFamily,
       theme: params.theme,
       templateId: params.templateId,
+      logoUrl: params.logoUrl,
     });
     await rasterizeSvgToPng(svg, sceneFile, 1080, 1920);
     scenePaths.push({

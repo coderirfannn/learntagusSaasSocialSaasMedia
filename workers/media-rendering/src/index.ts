@@ -48,6 +48,7 @@ export interface RenderOptions {
   motionMode?: ReelMotionMode;
   theme?: RenderThemeId;
   templateId?: RenderTemplateId;
+  includeLogo?: boolean;
 }
 
 export async function processRenderJob(
@@ -127,6 +128,10 @@ export async function processRenderJob(
     ]);
 
     const brandName = brand?.brandName ?? "Learntagus";
+    const logoUrl =
+      options?.includeLogo !== false
+        ? ((brand?.visualTokens as { logoDataUrl?: string | null } | undefined)?.logoDataUrl ?? null)
+        : null;
     const pillar = topicRows[0]?.pillar ?? "programming";
     const payload = (version.structuredPayload ?? {}) as Record<string, unknown>;
     const coverHeadline = String(payload["coverHeadline"] ?? version.title);
@@ -156,6 +161,7 @@ export async function processRenderJob(
         motionMode: normalizeReelMotionMode(options?.motionMode),
         theme: normalizeRenderTheme(options?.theme),
         templateId: normalizeRenderTemplate(options?.templateId),
+        logoUrl,
       });
     } else {
       renderedFiles = await renderSlidesToPngs({
@@ -175,6 +181,7 @@ export async function processRenderJob(
         fontFamily: normalizeRenderFont(options?.fontFamily),
         theme: normalizeRenderTheme(options?.theme),
         templateId: normalizeRenderTemplate(options?.templateId),
+        logoUrl,
       });
     }
 

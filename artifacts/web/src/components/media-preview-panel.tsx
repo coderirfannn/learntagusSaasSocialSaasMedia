@@ -76,6 +76,7 @@ export function MediaPreviewPanel({
   const [motionMode, setMotionMode] = useState<ReelMotionMode>("subtle_zoom");
   const [theme, setTheme] = useState<string>("light_editorial");
   const [templateId, setTemplateId] = useState<string>("editorial_default");
+  const [includeLogo, setIncludeLogo] = useState<boolean>(true);
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const assetsQuery = useGetContentPostAssets(postId, {
@@ -97,6 +98,7 @@ export function MediaPreviewPanel({
       motion,
       renderTheme,
       template,
+      withLogo,
     }: {
       id: string;
       mode: ReelAudioMode;
@@ -104,6 +106,7 @@ export function MediaPreviewPanel({
       motion: ReelMotionMode;
       renderTheme: string;
       template: string;
+      withLogo: boolean;
     }) => {
       const res = await fetch(`/api/content/posts/${encodeURIComponent(id)}/render`, {
         method: "POST",
@@ -115,6 +118,7 @@ export function MediaPreviewPanel({
           motionMode: motion,
           theme: renderTheme,
           templateId: template,
+          includeLogo: withLogo,
         }),
       });
       if (!res.ok) {
@@ -160,6 +164,9 @@ export function MediaPreviewPanel({
   const currentSlide = slideAssets[safeSlideIdx];
 
   const brandName = ws.data?.brandProfile.brandName ?? "Learntagus";
+  const savedLogoUrl =
+    (ws.data?.brandProfile.visualTokens as { logoDataUrl?: string | null } | undefined)?.logoDataUrl ?? null;
+  const activeLogoUrl = includeLogo ? savedLogoUrl : null;
 
   const liveSvgList = useMemo(() => {
     if (!previewData) return [];
@@ -175,6 +182,7 @@ export function MediaPreviewPanel({
         fontFamily,
         theme,
         templateId,
+        logoUrl: activeLogoUrl,
       });
       const sceneSvgs = scenes.map((s) =>
         renderReelSceneSvg({
@@ -193,6 +201,7 @@ export function MediaPreviewPanel({
           fontFamily,
           theme,
           templateId,
+          logoUrl: activeLogoUrl,
         }),
       );
       return [cover, ...sceneSvgs];
@@ -216,9 +225,10 @@ export function MediaPreviewPanel({
         fontFamily,
         theme,
         templateId,
+        logoUrl: activeLogoUrl,
       }),
     );
-  }, [previewData, format, brandName, fontFamily, theme, templateId]);
+  }, [previewData, format, brandName, fontFamily, theme, templateId, activeLogoUrl]);
 
   const livePreviewActive = Boolean(!isWorking && previewData && liveSvgList.length > 0 && (showLivePreview || assets.length === 0));
   const safePreviewIdx = Math.min(previewIdx, Math.max(0, liveSvgList.length - 1));
@@ -298,6 +308,26 @@ export function MediaPreviewPanel({
               </option>
             ))}
           </select>
+
+          <label
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium select-none ${
+              savedLogoUrl ? "cursor-pointer text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground opacity-60"
+            }`}
+            title={savedLogoUrl ? "Toggle brand logo in this post" : "Upload a logo in Brand & Settings first"}
+          >
+            <input
+              type="checkbox"
+              data-testid="checkbox-include-logo"
+              disabled={isWorking || !savedLogoUrl}
+              checked={Boolean(savedLogoUrl && includeLogo)}
+              onChange={(e) => {
+                setIncludeLogo(e.target.checked);
+                if (previewData) setShowLivePreview(true);
+              }}
+              className="h-3.5 w-3.5 accent-foreground"
+            />
+            Logo
+          </label>
 
           {previewData && assets.length > 0 && (
             <button
@@ -386,6 +416,7 @@ export function MediaPreviewPanel({
                 motion: motionMode,
                 renderTheme: theme,
                 template: templateId,
+                withLogo: Boolean(savedLogoUrl && includeLogo),
               })
             }
             className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"

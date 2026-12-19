@@ -79,6 +79,7 @@ const server = http.createServer(async (req, res) => {
       motionMode: "subtle_zoom",
       theme: "light_editorial",
       templateId: "editorial_default",
+      includeLogo: true,
     };
     try {
       const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
@@ -88,6 +89,7 @@ const server = http.createServer(async (req, res) => {
         motionMode?: unknown;
         theme?: unknown;
         templateId?: unknown;
+        includeLogo?: unknown;
       };
       if (typeof parsed.jobId === "string") {
         jobId = parsed.jobId.trim();
@@ -98,6 +100,7 @@ const server = http.createServer(async (req, res) => {
         motionMode: normalizeReelMotionMode(parsed.motionMode),
         theme: normalizeRenderTheme(parsed.theme),
         templateId: normalizeRenderTemplate(parsed.templateId),
+        includeLogo: parsed.includeLogo !== false,
       };
     } catch {
       sendJson(res, 400, { error: "Invalid JSON body" });

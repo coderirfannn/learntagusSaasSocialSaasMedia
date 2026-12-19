@@ -156,6 +156,34 @@ router.patch(
           : normalizedPillars.map((p) => ({ ...p, weight: Number((1 / normalizedPillars.length).toFixed(4)) }));
       }
 
+      const rawLogo = (req.body as { logoDataUrl?: unknown } | undefined)?.logoDataUrl;
+      if (rawLogo !== undefined) {
+        if (rawLogo !== null) {
+          if (
+            typeof rawLogo !== "string" ||
+            rawLogo.length > 350_000 ||
+            !/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(rawLogo)
+          ) {
+            res.status(400).json({
+              error: "logoDataUrl must be a valid PNG, JPEG, WebP, or SVG base64 data URL under 300KB.",
+              code: "VALIDATION_ERROR",
+            });
+            return;
+          }
+        }
+        const [currentProfile] = await db
+          .select({ visualTokens: brandProfilesTable.visualTokens })
+          .from(brandProfilesTable)
+          .where(eq(brandProfilesTable.workspaceId, auth.workspace.id))
+          .limit(1);
+        if (currentProfile) {
+          updates.visualTokens = {
+            ...currentProfile.visualTokens,
+            logoDataUrl: rawLogo,
+          } as typeof currentProfile.visualTokens;
+        }
+      }
+
       const [updated] = await db
         .update(brandProfilesTable)
         .set(updates)

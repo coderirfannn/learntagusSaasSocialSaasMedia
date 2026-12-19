@@ -28,6 +28,7 @@ export interface VisualTokensConfig {
   greenAccent: string;
   fontHeading: string;
   fontBody: string;
+  logoDataUrl?: string | null;
 }
 
 export interface PostingWindowIstConfig {

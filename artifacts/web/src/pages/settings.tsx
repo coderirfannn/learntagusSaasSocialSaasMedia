@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, X } from "lucide-react";
+import { Check, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { useGetWorkspace, getGetWorkspaceQueryKey, useUpdateBrandProfile, useListBrandTemplates, getListBrandTemplatesQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 import { InstagramSection } from "@/components/instagram-section";
 import { PageHeader, Panel, StatusPill, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
@@ -10,6 +10,39 @@ import { cn } from "@/lib/utils";
 
 const field = "w-full rounded-lg border border-input bg-background px-3 py-2 text-[13.5px] outline-none focus:border-foreground focus:ring-2 focus:ring-foreground/10 transition";
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+async function resizeLogoToDataUrl(file: File): Promise<string> {
+  if (file.type === "image/svg+xml") {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read SVG file."));
+      reader.readAsDataURL(file);
+    });
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Invalid image file."));
+      el.src = url;
+    });
+    const maxDim = 256;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable.");
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -30,6 +63,41 @@ export default function SettingsPage() {
   const [f, setF] = useState({ brandName: "", voiceGuidelines: "", targetAudience: "", hashtags: "", defaultCta: "", hour: 19, minute: 0 });
   const [newPillar, setNewPillar] = useState("");
   const [dirty, setDirty] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const saveLogo = useMutation({
+    mutationFn: async (logoDataUrl: string | null) => {
+      const res = await fetch("/api/workspace/brand-profile", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logoDataUrl }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Failed to update logo (${res.status})`);
+      }
+      return res.json();
+    },
+    onSuccess: (profile) => {
+      qc.setQueryData(getGetWorkspaceQueryKey(), (old: typeof ws.data) => (old ? { ...old, brandProfile: profile } : old));
+      qc.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    },
+    onError: (err) => toast({ title: "Logo update failed", description: apiErrorMessage(err), variant: "destructive" }),
+  });
+
+  const onLogoFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const dataUrl = await resizeLogoToDataUrl(file);
+      await saveLogo.mutateAsync(dataUrl);
+      toast({ title: "Brand logo saved", description: "You can toggle it on or off in Content Studio." });
+    } catch (err) {
+      toast({ title: "Could not process logo", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
 
   const savePillars = useMutation({
     mutationFn: async (nextPillars: Array<{ key: string; label: string; weight: number }>) => {
@@ -117,6 +185,58 @@ export default function SettingsPage() {
           <Panel title="Brand profile" eyebrow={`Last updated ${fmtIst(brandProfile.updatedAt)} IST`} testId="panel-brand">
             <form onSubmit={save} className="space-y-5">
               <Field label="Brand name"><input data-testid="input-brand-name" disabled={!canEdit} className={cn(field, "h-10")} maxLength={120} value={f.brandName} onChange={(e) => patchForm({ brandName: e.target.value })} /></Field>
+              <Field label="Brand logo" hint="Optional · PNG, JPG, WebP or SVG">
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-input bg-background px-3 py-2.5">
+                  {(brandProfile.visualTokens as { logoDataUrl?: string | null })?.logoDataUrl ? (
+                    <img
+                      src={(brandProfile.visualTokens as { logoDataUrl?: string | null }).logoDataUrl ?? ""}
+                      alt="Brand logo"
+                      className="h-10 w-10 rounded-md border border-border object-contain bg-muted/40 p-0.5"
+                    />
+                  ) : (
+                    <div className="h-10 w-10 rounded-md border border-dashed border-border bg-muted/30 grid place-items-center text-muted-foreground">
+                      <ImagePlus className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0 text-[12px] text-muted-foreground">
+                    {(brandProfile.visualTokens as { logoDataUrl?: string | null })?.logoDataUrl
+                      ? "Logo uploaded. Toggle it per post in Content Studio."
+                      : "No logo uploaded yet. Upload one to show alongside your brand name."}
+                  </div>
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    className="hidden"
+                    onChange={onLogoFile}
+                  />
+                  {canEdit && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="button-upload-logo"
+                        disabled={saveLogo.isPending}
+                        onClick={() => logoInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border text-[12px] font-medium hover:bg-secondary disabled:opacity-50"
+                      >
+                        <ImagePlus className="h-3.5 w-3.5" />
+                        {(brandProfile.visualTokens as { logoDataUrl?: string | null })?.logoDataUrl ? "Change" : "Upload logo"}
+                      </button>
+                      {(brandProfile.visualTokens as { logoDataUrl?: string | null })?.logoDataUrl && (
+                        <button
+                          type="button"
+                          data-testid="button-remove-logo"
+                          disabled={saveLogo.isPending}
+                          onClick={() => saveLogo.mutate(null, { onSuccess: () => toast({ title: "Brand logo removed" }) })}
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border border-brand-red/35 text-brand-red text-[12px] font-medium hover:bg-brand-red/6 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Field>
               <Field label="Voice guidelines" hint="How every caption should sound"><textarea data-testid="input-voice" disabled={!canEdit} rows={5} className={field} value={f.voiceGuidelines} onChange={(e) => patchForm({ voiceGuidelines: e.target.value })} /></Field>
               <Field label="Target audience"><textarea data-testid="input-audience" disabled={!canEdit} rows={3} className={field} value={f.targetAudience} onChange={(e) => patchForm({ targetAudience: e.target.value })} /></Field>
               <Field label="Default hashtags" hint="Space or comma separated"><input data-testid="input-hashtags" disabled={!canEdit} className={cn(field, "h-10 font-mono text-[12.5px]")} value={f.hashtags} onChange={(e) => patchForm({ hashtags: e.target.value })} placeholder="#dsa #placements" /></Field>

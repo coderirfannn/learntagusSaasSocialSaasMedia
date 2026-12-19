@@ -79,6 +79,7 @@ router.post(
         motionMode?: unknown;
         theme?: unknown;
         templateId?: unknown;
+        includeLogo?: unknown;
       };
       const rawAudioMode = bodyObj.audioMode ?? req.query["audioMode"];
       const audioMode =
@@ -104,6 +105,7 @@ router.post(
         typeof bodyObj.templateId === "string" && bodyObj.templateId.trim()
           ? bodyObj.templateId.trim()
           : "editorial_default";
+      const includeLogo = bodyObj.includeLogo !== false;
 
       const [post] = await db
         .select()
@@ -159,7 +161,7 @@ router.post(
               "Content-Type": "application/json",
               ...(workerSecret ? { Authorization: `Bearer ${workerSecret}` } : {}),
             },
-            body: JSON.stringify({ jobId: job.id, audioMode, fontFamily, motionMode, theme, templateId }),
+            body: JSON.stringify({ jobId: job.id, audioMode, fontFamily, motionMode, theme, templateId, includeLogo }),
             signal: AbortSignal.timeout(55_000),
           });
           if (!dispatchRes.ok) {

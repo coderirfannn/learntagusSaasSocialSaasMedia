@@ -230,6 +230,27 @@ function renderCenteredMultilineTspan(
     .join("");
 }
 
+function renderBrandHeaderText(params: {
+  x: number;
+  y: number;
+  brandName: string;
+  logoUrl?: string | null;
+  fontFamily: string;
+  fontSize: number;
+  fill: string;
+  letterSpacing?: string;
+  logoSize?: number;
+}): string {
+  const { x, y, brandName, logoUrl, fontFamily, fontSize, fill, letterSpacing = "1.5", logoSize = 42 } = params;
+  const cleanLogo = typeof logoUrl === "string" && logoUrl.startsWith("data:image/") ? logoUrl : null;
+  if (!cleanLogo) {
+    return `<text x="${x}" y="${y}" font-family="${fontFamily}" font-size="${fontSize}" font-weight="700" fill="${fill}" letter-spacing="${letterSpacing}">${escapeXml(brandName.toUpperCase())}</text>`;
+  }
+  const logoY = y - Math.round(logoSize * 0.78);
+  return `<image href="${escapeXml(cleanLogo)}" x="${x}" y="${logoY}" width="${logoSize}" height="${logoSize}" preserveAspectRatio="xMidYMid meet" />
+  <text x="${x + logoSize + 14}" y="${y}" font-family="${fontFamily}" font-size="${fontSize}" font-weight="700" fill="${fill}" letter-spacing="${letterSpacing}">${escapeXml(brandName.toUpperCase())}</text>`;
+}
+
 function renderAltSlideTemplate(params: {
   templateId: Exclude<RenderTemplateId, "editorial_default">;
   slide: ContentSlideInput;
@@ -239,8 +260,9 @@ function renderAltSlideTemplate(params: {
   targetTakeaway?: string;
   uiFont: string;
   PALETTE: RenderPalette;
+  logoUrl?: string | null;
 }): string {
-  const { templateId, slide, totalSlides, brandName, pillar, targetTakeaway, uiFont, PALETTE } = params;
+  const { templateId, slide, totalSlides, brandName, pillar, targetTakeaway, uiFont, PALETTE, logoUrl } = params;
   const W = 1080;
   const H = 1350;
   const pad = 84;
@@ -276,6 +298,7 @@ function renderAltSlideTemplate(params: {
 
   <line x1="${pad}" y1="${H - 132}" x2="${W - pad}" y2="${H - 132}" stroke="${PALETTE.border}" stroke-width="2" />
   <text x="${pad}" y="${H - 76}" font-family="${uiFont}" font-size="24" font-weight="600" fill="${PALETTE.muted}">${escapeXml(brandName)}${takeawayText ? "  •  " + escapeXml(takeawayText.slice(0, 42)) : ""}</text>
+  ${logoUrl && logoUrl.startsWith("data:image/") ? `<image href="${escapeXml(logoUrl)}" x="${pad}" y="${H - 200}" width="52" height="52" preserveAspectRatio="xMidYMid meet" />` : ""}
   <text x="${W - pad}" y="${H - 76}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE"}</text>
 </svg>`;
   }
@@ -286,7 +309,7 @@ function renderAltSlideTemplate(params: {
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
   ${renderConcentricRings(W - 90, H - 220, PALETTE.ink, 0.05)}
-  <text x="${pad}" y="106" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.6">${escapeXml(brandName.toUpperCase())} / NOTES</text>
+  ${renderBrandHeaderText({ x: pad, y: 106, brandName: `${brandName} / NOTES`, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, letterSpacing: "1.6", logoSize: 36 })}
   <text x="${W - pad}" y="106" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.4">${escapeXml(counter)}</text>
 
   <!-- Accent Corner Arrow / Monogram -->
@@ -315,7 +338,7 @@ function renderAltSlideTemplate(params: {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
-  <text x="${pad}" y="114" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="2">${escapeXml(brandName.toUpperCase())}</text>
+  ${renderBrandHeaderText({ x: pad, y: 114, brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, letterSpacing: "2", logoSize: 38 })}
   <text x="${W - pad}" y="114" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" fill="${PALETTE.subtle}">${escapeXml(counter)}</text>
 
   <!-- Overlapping Note Card -->
@@ -367,8 +390,9 @@ export function renderSlideSvg(params: {
   fontFamily?: string;
   theme?: string;
   templateId?: string;
+  logoUrl?: string | null;
 }): string {
-  const { slide, totalSlides, brandName, pillar, targetTakeaway } = params;
+  const { slide, totalSlides, brandName, pillar, targetTakeaway, logoUrl } = params;
   const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const templateId = normalizeRenderTemplate(params.templateId);
@@ -382,6 +406,7 @@ export function renderSlideSvg(params: {
       targetTakeaway,
       uiFont,
       PALETTE,
+      logoUrl,
     });
   }
   const W = 1080;
@@ -437,7 +462,7 @@ export function renderSlideSvg(params: {
 
   <!-- Header row -->
   <rect x="${pad}" y="78" width="12" height="44" rx="2" fill="${accentColor}" />
-  <text x="${pad + 28}" y="110" font-family="${uiFont}" font-size="26" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">${escapeXml(brandName.toUpperCase())}</text>
+  ${renderBrandHeaderText({ x: pad + 28, y: 110, brandName, logoUrl, fontFamily: uiFont, fontSize: 26, fill: PALETTE.ink, letterSpacing: "1.5", logoSize: 40 })}
 
   <rect x="${W - pad - 210}" y="76" width="210" height="48" rx="24" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <text x="${W - pad - 105}" y="108" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.muted}">${escapeXml(slideCounter)}</text>
@@ -502,6 +527,7 @@ export function renderReelCoverSvg(params: {
   fontFamily?: string;
   theme?: string;
   templateId?: string;
+  logoUrl?: string | null;
 }): string {
   const W = 1080;
   const H = 1920;
@@ -509,6 +535,7 @@ export function renderReelCoverSvg(params: {
   const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const templateId = normalizeRenderTemplate(params.templateId);
+  const logoUrl = params.logoUrl;
   const headlineLines = wrapText(params.coverHeadline, 18, 5);
   const objectiveLines = wrapText(params.learningObjective, 34, 4);
 
@@ -573,7 +600,7 @@ export function renderReelCoverSvg(params: {
 
   <!-- Top Brand Header -->
   <rect x="${pad}" y="120" width="14" height="48" rx="2" fill="${PALETTE.red}" />
-  <text x="${pad + 32}" y="156" font-family="${uiFont}" font-size="30" font-weight="700" fill="${PALETTE.ink}" letter-spacing="2">${escapeXml(params.brandName.toUpperCase())}</text>
+  ${renderBrandHeaderText({ x: pad + 32, y: 156, brandName: params.brandName, logoUrl, fontFamily: uiFont, fontSize: 30, fill: PALETTE.ink, letterSpacing: "2", logoSize: 44 })}
 
   <rect x="${W - pad - 240}" y="118" width="240" height="52" rx="26" fill="${PALETTE.redSoft}" />
   <text x="${W - pad - 120}" y="152" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.red}">REEL  •  ${Math.round(params.durationSec)}S</text>
@@ -612,8 +639,9 @@ export function renderReelSceneSvg(params: {
   fontFamily?: string;
   theme?: string;
   templateId?: string;
+  logoUrl?: string | null;
 }): string {
-  const { scene, totalScenes, brandName, pillar } = params;
+  const { scene, totalScenes, brandName, pillar, logoUrl } = params;
   const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const templateId = normalizeRenderTemplate(params.templateId);
@@ -648,7 +676,7 @@ export function renderReelSceneSvg(params: {
   <rect x="0" y="0" width="${W}" height="14" fill="${accent}" />
 
   <!-- Top Brand & Scene Progress -->
-  <text x="${pad}" y="130" font-family="${uiFont}" font-size="28" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">${escapeXml(brandName.toUpperCase())}</text>
+  ${renderBrandHeaderText({ x: pad, y: 130, brandName, logoUrl, fontFamily: uiFont, fontSize: 28, fill: PALETTE.ink, letterSpacing: "1.5", logoSize: 42 })}
   <text x="${W - pad}" y="130" text-anchor="end" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.muted}">SCENE ${String(scene.sceneIndex).padStart(2, "0")} / ${String(totalScenes).padStart(2, "0")}</text>
 
   <!-- Progress Track -->
