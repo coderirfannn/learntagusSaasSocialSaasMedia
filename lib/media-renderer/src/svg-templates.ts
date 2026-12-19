@@ -20,6 +20,22 @@ export function normalizeRenderFont(raw: unknown): string {
   return match ? match.value : "DejaVu Sans";
 }
 
+export const RENDER_TEMPLATE_OPTIONS = [
+  { value: "editorial_default", label: "Template: Editorial Classic (Default)" },
+  { value: "radar_badge", label: "Template: Radar Badge" },
+  { value: "learner_notes", label: "Template: Learner Notes" },
+  { value: "paper_clip", label: "Template: Paper Clip Note" },
+  { value: "minimal_serif", label: "Template: Minimalist Quote" },
+] as const;
+
+export type RenderTemplateId = (typeof RENDER_TEMPLATE_OPTIONS)[number]["value"];
+
+export function normalizeRenderTemplate(raw: unknown): RenderTemplateId {
+  if (typeof raw !== "string") return "editorial_default";
+  const match = RENDER_TEMPLATE_OPTIONS.find((t) => t.value === raw.trim());
+  return match ? match.value : "editorial_default";
+}
+
 export const RENDER_THEME_OPTIONS = [
   { value: "light_editorial", label: "Theme: Clean Light (Default)" },
   { value: "dark_neon", label: "Theme: Dark Neon" },
@@ -175,6 +191,170 @@ function formatPillarLabel(pillar: string): string {
     .slice(0, 28);
 }
 
+function renderConcentricRings(cx: number, cy: number, stroke: string, opacity = 0.08): string {
+  return `<g fill="none" stroke="${stroke}" stroke-opacity="${opacity}" stroke-width="28">
+    <circle cx="${cx}" cy="${cy}" r="180" />
+    <circle cx="${cx}" cy="${cy}" r="300" />
+    <circle cx="${cx}" cy="${cy}" r="420" />
+  </g>`;
+}
+
+function renderSplitAccentHeadline(
+  lines: string[],
+  x: number,
+  startY: number,
+  lineHeight: number,
+  inkColor: string,
+  accentColor: string,
+): string {
+  const splitIdx = Math.max(1, Math.floor(lines.length / 2));
+  return lines
+    .map((line, idx) => {
+      const fill = idx >= splitIdx ? accentColor : inkColor;
+      return `<tspan x="${x}" y="${startY + idx * lineHeight}" fill="${fill}">${escapeXml(line)}</tspan>`;
+    })
+    .join("");
+}
+
+function renderCenteredMultilineTspan(
+  lines: string[],
+  cx: number,
+  startY: number,
+  lineHeight: number,
+): string {
+  return lines
+    .map(
+      (line, idx) =>
+        `<tspan x="${cx}" y="${startY + idx * lineHeight}">${escapeXml(line)}</tspan>`,
+    )
+    .join("");
+}
+
+function renderAltSlideTemplate(params: {
+  templateId: Exclude<RenderTemplateId, "editorial_default">;
+  slide: ContentSlideInput;
+  totalSlides: number;
+  brandName: string;
+  pillar: string;
+  targetTakeaway?: string;
+  uiFont: string;
+  PALETTE: RenderPalette;
+}): string {
+  const { templateId, slide, totalSlides, brandName, pillar, targetTakeaway, uiFont, PALETTE } = params;
+  const W = 1080;
+  const H = 1350;
+  const pad = 84;
+  const isCover = slide.slideRole === "cover";
+  const isCta = slide.slideRole === "cta";
+  const accent = isCta ? PALETTE.green : PALETTE.red;
+  const accentSoft = isCta ? PALETTE.greenSoft : PALETTE.redSoft;
+  const counter = totalSlides > 1 ? `${String(slide.slideIndex).padStart(2, "0")} / ${String(totalSlides).padStart(2, "0")}` : "SINGLE POST";
+  const headlineLines = wrapText(slide.headline, isCover ? 19 : 24, 4);
+  const bodyLines = slide.bodyText ? wrapText(slide.bodyText, 38, slide.codeSnippet ? 5 : 8) : [];
+  const codeLines = slide.codeSnippet ? slide.codeSnippet.split("\n").slice(0, 7).map((l) => (l.length > 50 ? l.slice(0, 47) + "..." : l)) : [];
+  const takeawayText = (isCover || isCta) && targetTakeaway ? targetTakeaway : "";
+  const bodyY = 300 + headlineLines.length * 76 + 36;
+  const codeY = bodyY + Math.max(1, bodyLines.length) * 46 + 28;
+  const codeH = codeLines.length > 0 ? codeLines.length * 34 + 54 : 0;
+
+  if (templateId === "radar_badge") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  ${renderConcentricRings(W - 80, H * 0.56, PALETTE.ink, 0.06)}
+  <rect x="${pad}" y="86" width="${Math.min(540, formatPillarLabel(pillar).length * 16 + 56)}" height="52" rx="10" fill="${accent}" />
+  <text x="${pad + 26}" y="120" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF" letter-spacing="1.2">${escapeXml(formatPillarLabel(pillar))}</text>
+  <text x="${W - pad}" y="120" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(counter)}</text>
+
+  <text font-family="${uiFont}" font-size="${isCover ? 74 : 62}" font-weight="700">
+    ${renderSplitAccentHeadline(headlineLines, pad, 290, isCover ? 88 : 74, PALETTE.ink, accent)}
+  </text>
+
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="33" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, pad, bodyY + (isCover ? 60 : 10), 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${codeY}" width="${W - pad * 2}" height="${codeH}" rx="14" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="${PALETTE.ink}">${renderMultilineTspan(codeLines, pad + 28, codeY + 42, 34)}</text>` : ""}
+
+  <line x1="${pad}" y1="${H - 132}" x2="${W - pad}" y2="${H - 132}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text x="${pad}" y="${H - 76}" font-family="${uiFont}" font-size="24" font-weight="600" fill="${PALETTE.muted}">${escapeXml(brandName)}${takeawayText ? "  •  " + escapeXml(takeawayText.slice(0, 42)) : ""}</text>
+  <text x="${W - pad}" y="${H - 76}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE"}</text>
+</svg>`;
+  }
+
+  if (templateId === "learner_notes") {
+    const bodyStart = 390 + headlineLines.length * 76 + 24;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  ${renderConcentricRings(W - 90, H - 220, PALETTE.ink, 0.05)}
+  <text x="${pad}" y="106" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.6">${escapeXml(brandName.toUpperCase())} / NOTES</text>
+  <text x="${W - pad}" y="106" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.4">${escapeXml(counter)}</text>
+
+  <!-- Accent Corner Arrow / Monogram -->
+  <path d="M ${W - pad - 72} 280 L ${W - pad} 280 L ${W - pad} 352 M ${W - pad} 280 L ${W - pad - 80} 360" fill="none" stroke="${accent}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+
+  <text font-family="${uiFont}" font-size="${isCover ? 70 : 58}" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(headlineLines, pad, 390, 76)}
+  </text>
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="33" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, pad, bodyStart, 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${bodyStart + bodyLines.length * 48 + 24}" width="${W - pad * 2}" height="${codeH}" rx="14" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="${PALETTE.ink}">${renderMultilineTspan(codeLines, pad + 28, bodyStart + bodyLines.length * 48 + 66, 34)}</text>` : ""}
+
+  <!-- Crisp Footer Bar -->
+  <rect x="0" y="${H - 165}" width="${W}" height="165" fill="${PALETTE.bg}" />
+  <line x1="0" y1="${H - 165}" x2="${W}" y2="${H - 165}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text x="${pad}" y="${H - 72}" font-family="${uiFont}" font-size="28" font-weight="600" fill="${PALETTE.muted}">${escapeXml(formatPillarLabel(pillar))}</text>
+  <rect x="${W - pad - 330}" y="${H - 116}" width="330" height="68" rx="34" fill="${accentSoft}" />
+  <text x="${W - pad - 165}" y="${H - 74}" text-anchor="middle" font-family="${uiFont}" font-size="22" font-weight="700" fill="${accent}">${escapeXml(slide.slideRole.toUpperCase())} • ${escapeXml(brandName.slice(0, 14))}</text>
+</svg>`;
+  }
+
+  if (templateId === "paper_clip") {
+    const innerY = 210;
+    const innerH = H - 410;
+    const bodyStart = innerY + 120 + headlineLines.length * 76 + 30;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  <text x="${pad}" y="114" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="2">${escapeXml(brandName.toUpperCase())}</text>
+  <text x="${W - pad}" y="114" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" fill="${PALETTE.subtle}">${escapeXml(counter)}</text>
+
+  <!-- Overlapping Note Card -->
+  <rect x="0" y="${innerY}" width="${W - 72}" height="${innerH}" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <!-- Vector Paperclip pinned at top-right of inner card -->
+  <path d="M ${W - 210} ${innerY - 36} v 145 a 34 34 0 0 0 68 0 v -128 a 22 22 0 0 0 -44 0 v 108" fill="none" stroke="${accent}" stroke-width="10" stroke-linecap="round" />
+
+  <text font-family="${uiFont}" font-size="${isCover ? 70 : 58}" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(headlineLines, pad, innerY + 120, 76)}
+  </text>
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="33" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, pad, bodyStart, 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${bodyStart + bodyLines.length * 48 + 20}" width="${W - 180}" height="${codeH}" rx="12" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="DejaVu Sans Mono" font-size="21" fill="${PALETTE.ink}">${renderMultilineTspan(codeLines, pad + 24, bodyStart + bodyLines.length * 48 + 60, 34)}</text>` : ""}
+
+  <text x="${pad}" y="${H - 86}" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.4">${escapeXml(formatPillarLabel(pillar))}</text>
+  <rect x="${W - pad - 110}" y="${H - 122}" width="110" height="54" rx="27" fill="none" stroke="${PALETTE.ink}" stroke-width="2.5" />
+  <text x="${W - pad - 55}" y="${H - 87}" text-anchor="middle" font-family="${uiFont}" font-size="26" font-weight="700" fill="${PALETTE.ink}">→</text>
+</svg>`;
+  }
+
+  // minimal_serif — Centered Editorial Quote
+  const centerY = bodyLines.length > 0 ? 450 : 540;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect x="${pad}" y="${pad}" width="${W - pad * 2}" height="${H - pad * 2}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text x="${W / 2}" y="200" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${PALETTE.subtle}" letter-spacing="2.2">${escapeXml(formatPillarLabel(pillar))}  •  ${escapeXml(counter)}</text>
+
+  <text font-family="${uiFont}" font-size="${isCover ? 74 : 62}" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle">
+    ${renderCenteredMultilineTspan(headlineLines, W / 2, centerY, 82)}
+  </text>
+
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="33" font-style="italic" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(bodyLines.slice(0, 5), W / 2, centerY + headlineLines.length * 82 + 44, 48)}</text>` : ""}
+  ${takeawayText ? `<text x="${W / 2}" y="${H - 250}" text-anchor="middle" font-family="${uiFont}" font-size="25" fill="${PALETTE.muted}">${escapeXml(takeawayText.slice(0, 56))}</text>` : ""}
+
+  <text x="${W / 2}" y="${H - 146}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">@${escapeXml(brandName.toUpperCase())}</text>
+</svg>`;
+}
+
 /**
  * Generates a branded 1080x1350 SVG for a Carousel slide or Single-Image post.
  */
@@ -186,10 +366,24 @@ export function renderSlideSvg(params: {
   targetTakeaway?: string;
   fontFamily?: string;
   theme?: string;
+  templateId?: string;
 }): string {
   const { slide, totalSlides, brandName, pillar, targetTakeaway } = params;
   const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
+  const templateId = normalizeRenderTemplate(params.templateId);
+  if (templateId !== "editorial_default") {
+    return renderAltSlideTemplate({
+      templateId,
+      slide,
+      totalSlides,
+      brandName,
+      pillar,
+      targetTakeaway,
+      uiFont,
+      PALETTE,
+    });
+  }
   const W = 1080;
   const H = 1350;
   const pad = 84;
@@ -307,14 +501,70 @@ export function renderReelCoverSvg(params: {
   durationSec: number;
   fontFamily?: string;
   theme?: string;
+  templateId?: string;
 }): string {
   const W = 1080;
   const H = 1920;
   const pad = 88;
   const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
+  const templateId = normalizeRenderTemplate(params.templateId);
   const headlineLines = wrapText(params.coverHeadline, 18, 5);
   const objectiveLines = wrapText(params.learningObjective, 34, 4);
+
+  if (templateId === "radar_badge") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  ${renderConcentricRings(W - 80, H * 0.52, PALETTE.ink, 0.06)}
+  <rect x="${pad}" y="140" width="${Math.min(540, formatPillarLabel(params.pillar).length * 16 + 56)}" height="54" rx="10" fill="${PALETTE.red}" />
+  <text x="${pad + 26}" y="175" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${escapeXml(formatPillarLabel(params.pillar))}</text>
+  <text font-family="${uiFont}" font-size="82" font-weight="700">
+    ${renderSplitAccentHeadline(headlineLines, pad, 540, 98, PALETTE.ink, PALETTE.red)}
+  </text>
+  <text font-family="${uiFont}" font-size="36" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1240, 52)}</text>
+  <text x="${pad}" y="${H - 140}" font-family="DejaVu Sans Mono" font-size="24" fill="${PALETTE.subtle}">${escapeXml(params.brandName)}  •  ${Math.round(params.durationSec)}s REEL</text>
+</svg>`;
+  }
+
+  if (templateId === "learner_notes") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  ${renderConcentricRings(W - 100, H - 360, PALETTE.ink, 0.05)}
+  <text x="${pad}" y="150" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(params.brandName.toUpperCase())} / REEL</text>
+  <path d="M ${W - pad - 80} 420 L ${W - pad} 420 L ${W - pad} 500 M ${W - pad} 420 L ${W - pad - 90} 510" fill="none" stroke="${PALETTE.red}" stroke-width="16" stroke-linecap="round" />
+  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad, 620, 94)}</text>
+  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1180, 50)}</text>
+  <rect x="0" y="${H - 220}" width="${W}" height="220" fill="${PALETTE.bg}" />
+  <text x="${pad}" y="${H - 100}" font-family="${uiFont}" font-size="30" font-weight="600" fill="${PALETTE.muted}">${escapeXml(formatPillarLabel(params.pillar))}</text>
+</svg>`;
+  }
+
+  if (templateId === "paper_clip") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  <text x="${pad}" y="150" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(params.brandName.toUpperCase())}</text>
+  <rect x="0" y="280" width="${W - 80}" height="${H - 560}" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <path d="M ${W - 220} 240 v 160 a 36 36 0 0 0 72 0 v -140 a 24 24 0 0 0 -48 0 v 120" fill="none" stroke="${PALETTE.red}" stroke-width="10" stroke-linecap="round" />
+  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad, 460, 94)}</text>
+  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1120, 50)}</text>
+  <text x="${pad}" y="${H - 120}" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S</text>
+</svg>`;
+  }
+
+  if (templateId === "minimal_serif") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect x="${pad}" y="${pad}" width="${W - pad * 2}" height="${H - pad * 2}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text x="${W / 2}" y="260" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S REEL</text>
+  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle">${renderCenteredMultilineTspan(headlineLines, W / 2, 660, 96)}</text>
+  <text font-family="${uiFont}" font-size="34" font-style="italic" fill="${PALETTE.red}" text-anchor="middle">${renderCenteredMultilineTspan(objectiveLines, W / 2, 1260, 50)}</text>
+  <text x="${W / 2}" y="${H - 180}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.ink}">@${escapeXml(params.brandName.toUpperCase())}</text>
+</svg>`;
+  }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
@@ -361,10 +611,12 @@ export function renderReelSceneSvg(params: {
   pillar: string;
   fontFamily?: string;
   theme?: string;
+  templateId?: string;
 }): string {
   const { scene, totalScenes, brandName, pillar } = params;
   const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
+  const templateId = normalizeRenderTemplate(params.templateId);
   const W = 1080;
   const H = 1920;
   const pad = 84;
@@ -379,9 +631,20 @@ export function renderReelSceneSvg(params: {
   const subtitleLines = wrapText(scene.subtitleText, 36, 3);
   const cueLines = scene.visualCue ? wrapText(scene.visualCue, 42, 3) : [];
 
+  const decoBg =
+    templateId === "radar_badge" || templateId === "learner_notes"
+      ? renderConcentricRings(W - 90, H * 0.45, PALETTE.ink, 0.05)
+      : templateId === "paper_clip"
+        ? `<rect x="0" y="200" width="${W - 60}" height="${H - 420}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+           <path d="M ${W - 190} 160 v 140 a 32 32 0 0 0 64 0 v -120 a 20 20 0 0 0 -40 0 v 100" fill="none" stroke="${accent}" stroke-width="9" stroke-linecap="round" />`
+        : templateId === "minimal_serif"
+          ? `<rect x="44" y="44" width="${W - 88}" height="${H - 88}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />`
+          : "";
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  ${decoBg}
   <rect x="0" y="0" width="${W}" height="14" fill="${accent}" />
 
   <!-- Top Brand & Scene Progress -->

@@ -30,12 +30,14 @@ import {
   normalizeReelAudioMode,
   normalizeReelMotionMode,
   normalizeRenderFont,
+  normalizeRenderTemplate,
   normalizeRenderTheme,
   renderReelToMp4,
   renderSlidesToPngs,
   uploadRenderedFile,
   type ReelAudioMode,
   type ReelMotionMode,
+  type RenderTemplateId,
   type RenderThemeId,
   type RenderedArtifactFile,
 } from "@workspace/media-renderer";
@@ -45,6 +47,7 @@ export interface RenderOptions {
   fontFamily?: string;
   motionMode?: ReelMotionMode;
   theme?: RenderThemeId;
+  templateId?: RenderTemplateId;
 }
 
 export async function processRenderJob(
@@ -152,6 +155,7 @@ export async function processRenderJob(
         fontFamily: normalizeRenderFont(options?.fontFamily),
         motionMode: normalizeReelMotionMode(options?.motionMode),
         theme: normalizeRenderTheme(options?.theme),
+        templateId: normalizeRenderTemplate(options?.templateId),
       });
     } else {
       renderedFiles = await renderSlidesToPngs({
@@ -170,6 +174,7 @@ export async function processRenderJob(
         outDir: tmpDir,
         fontFamily: normalizeRenderFont(options?.fontFamily),
         theme: normalizeRenderTheme(options?.theme),
+        templateId: normalizeRenderTemplate(options?.templateId),
       });
     }
 

@@ -4,6 +4,7 @@ import {
   normalizeReelAudioMode,
   normalizeReelMotionMode,
   normalizeRenderFont,
+  normalizeRenderTemplate,
   normalizeRenderTheme,
   resolveBinary,
 } from "@workspace/media-renderer";
@@ -77,6 +78,7 @@ const server = http.createServer(async (req, res) => {
       fontFamily: "DejaVu Sans",
       motionMode: "subtle_zoom",
       theme: "light_editorial",
+      templateId: "editorial_default",
     };
     try {
       const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
@@ -85,6 +87,7 @@ const server = http.createServer(async (req, res) => {
         fontFamily?: unknown;
         motionMode?: unknown;
         theme?: unknown;
+        templateId?: unknown;
       };
       if (typeof parsed.jobId === "string") {
         jobId = parsed.jobId.trim();
@@ -94,6 +97,7 @@ const server = http.createServer(async (req, res) => {
         fontFamily: normalizeRenderFont(parsed.fontFamily),
         motionMode: normalizeReelMotionMode(parsed.motionMode),
         theme: normalizeRenderTheme(parsed.theme),
+        templateId: normalizeRenderTemplate(parsed.templateId),
       };
     } catch {
       sendJson(res, 400, { error: "Invalid JSON body" });

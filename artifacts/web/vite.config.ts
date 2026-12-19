@@ -38,6 +38,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
+      '@templates': path.resolve(
+        import.meta.dirname,
+        '../../lib/media-renderer/src/svg-templates.ts',
+      ),
       '@assets': path.resolve(
         import.meta.dirname,
         '..',

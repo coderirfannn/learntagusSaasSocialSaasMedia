@@ -339,7 +339,19 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
         </div>
       </div>
 
-      <MediaPreviewPanel postId={d.post.id} format={d.post.format} versionNumber={v.versionNumber} hasUnsavedChanges={dirty} />
+      <MediaPreviewPanel
+        postId={d.post.id}
+        format={d.post.format}
+        versionNumber={v.versionNumber}
+        hasUnsavedChanges={dirty}
+        previewData={{
+          title: draft.title,
+          pillar: d.post.topicTitle ?? "programming",
+          cta: draft.cta,
+          slides: draft.payload.slides,
+          scenes: draft.payload.scenes,
+        }}
+      />
 
       <div className="grid xl:grid-cols-2 gap-5">
         <div className="rounded-xl border border-card-border bg-card p-5" data-testid="panel-qa">

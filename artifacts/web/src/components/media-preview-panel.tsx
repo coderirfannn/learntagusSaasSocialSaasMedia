@@ -1,12 +1,24 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useGetContentPostAssets,
+  useGetWorkspace,
+  getGetWorkspaceQueryKey,
   getGetContentPostAssetsQueryKey,
   getGetContentPostQueryKey,
   getListContentPostsQueryKey,
   type ContentPostSummaryFormat,
+  type ContentScene,
+  type ContentSlide,
 } from "@workspace/api-client-react";
+import {
+  RENDER_FONT_OPTIONS,
+  RENDER_TEMPLATE_OPTIONS,
+  RENDER_THEME_OPTIONS,
+  renderReelCoverSvg,
+  renderReelSceneSvg,
+  renderSlideSvg,
+} from "@templates";
 import {
   Film,
   Image as ImageIcon,
@@ -22,11 +34,20 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+interface PreviewData {
+  title: string;
+  pillar: string;
+  cta?: string;
+  slides?: ContentSlide[];
+  scenes?: ContentScene[];
+}
+
 interface MediaPreviewPanelProps {
   postId: string;
   format: ContentPostSummaryFormat;
   versionNumber: number;
   hasUnsavedChanges?: boolean;
+  previewData?: PreviewData;
 }
 
 function formatBytes(bytes: number): string {
@@ -38,35 +59,23 @@ function formatBytes(bytes: number): string {
 type ReelAudioMode = "voiceover_music" | "voiceover" | "music";
 type ReelMotionMode = "subtle_zoom" | "dynamic_pan" | "none";
 
-const FONT_OPTIONS = [
-  { value: "DejaVu Sans", label: "DejaVu Sans (Default)" },
-  { value: "DejaVu Sans Mono", label: "DejaVu Sans Mono (Default)" },
-  { value: "Poppins", label: "Poppins" },
-  { value: "Montserrat", label: "Montserrat" },
-  { value: "Playfair Display", label: "Playfair Display" },
-  { value: "Space Grotesk", label: "Space Grotesk" },
-] as const;
-
-const THEME_OPTIONS = [
-  { value: "light_editorial", label: "Theme: Clean Light (Default)" },
-  { value: "dark_neon", label: "Theme: Dark Neon" },
-  { value: "midnight_emerald", label: "Theme: Midnight Tech" },
-  { value: "warm_cream", label: "Theme: Warm Paper" },
-  { value: "royal_indigo", label: "Theme: Royal Indigo" },
-] as const;
-
 export function MediaPreviewPanel({
   postId,
   format,
   versionNumber,
   hasUnsavedChanges = false,
+  previewData,
 }: MediaPreviewPanelProps) {
   const queryClient = useQueryClient();
+  const ws = useGetWorkspace({ query: { queryKey: getGetWorkspaceQueryKey() } });
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [showLivePreview, setShowLivePreview] = useState(false);
+  const [previewIdx, setPreviewIdx] = useState(0);
   const [audioMode, setAudioMode] = useState<ReelAudioMode>("voiceover_music");
   const [fontFamily, setFontFamily] = useState<string>("DejaVu Sans");
   const [motionMode, setMotionMode] = useState<ReelMotionMode>("subtle_zoom");
   const [theme, setTheme] = useState<string>("light_editorial");
+  const [templateId, setTemplateId] = useState<string>("editorial_default");
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const assetsQuery = useGetContentPostAssets(postId, {
@@ -87,18 +96,26 @@ export function MediaPreviewPanel({
       font,
       motion,
       renderTheme,
+      template,
     }: {
       id: string;
       mode: ReelAudioMode;
       font: string;
       motion: ReelMotionMode;
       renderTheme: string;
+      template: string;
     }) => {
       const res = await fetch(`/api/content/posts/${encodeURIComponent(id)}/render`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audioMode: mode, fontFamily: font, motionMode: motion, theme: renderTheme }),
+        body: JSON.stringify({
+          audioMode: mode,
+          fontFamily: font,
+          motionMode: motion,
+          theme: renderTheme,
+          templateId: template,
+        }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -141,6 +158,71 @@ export function MediaPreviewPanel({
   const safeSlideIdx = Math.min(activeSlideIdx, Math.max(0, slideAssets.length - 1));
   const currentSlide = slideAssets[safeSlideIdx];
 
+  const brandName = ws.data?.brandProfile.brandName ?? "Learntagus";
+
+  const liveSvgList = useMemo(() => {
+    if (!previewData) return [];
+    if (format === "reel") {
+      const scenes = previewData.scenes ?? [];
+      const totalSec = Math.max(5, scenes.reduce((acc, s) => acc + s.durationMs, 0) / 1000);
+      const cover = renderReelCoverSvg({
+        coverHeadline: previewData.title || "Reel Headline",
+        learningObjective: scenes[0]?.narrationText || "Quick concept breakdown",
+        brandName,
+        pillar: previewData.pillar,
+        durationSec: totalSec,
+        fontFamily,
+        theme,
+        templateId,
+      });
+      const sceneSvgs = scenes.map((s) =>
+        renderReelSceneSvg({
+          scene: {
+            sceneIndex: s.sceneIndex,
+            startMs: s.startMs,
+            durationMs: s.durationMs,
+            narrationText: s.narrationText,
+            subtitleText: s.subtitleText,
+            onScreenText: s.onScreenText ?? null,
+            visualCue: s.visualCue ?? null,
+          },
+          totalScenes: scenes.length,
+          brandName,
+          pillar: previewData.pillar,
+          fontFamily,
+          theme,
+          templateId,
+        }),
+      );
+      return [cover, ...sceneSvgs];
+    }
+
+    const slides = previewData.slides ?? [];
+    return slides.map((sl) =>
+      renderSlideSvg({
+        slide: {
+          slideIndex: sl.slideIndex,
+          slideRole: sl.slideRole,
+          headline: sl.headline,
+          bodyText: sl.bodyText ?? null,
+          codeSnippet: sl.codeSnippet ?? null,
+          visualNotes: sl.visualNotes ?? null,
+        },
+        totalSlides: slides.length,
+        brandName,
+        pillar: previewData.pillar,
+        targetTakeaway: previewData.cta,
+        fontFamily,
+        theme,
+        templateId,
+      }),
+    );
+  }, [previewData, format, brandName, fontFamily, theme, templateId]);
+
+  const livePreviewActive = Boolean(previewData && liveSvgList.length > 0 && (showLivePreview || assets.length === 0));
+  const safePreviewIdx = Math.min(previewIdx, Math.max(0, liveSvgList.length - 1));
+  const currentLiveSvg = liveSvgList[safePreviewIdx] ?? null;
+
   return (
     <section className="rounded-lg border border-card-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
@@ -166,13 +248,33 @@ export function MediaPreviewPanel({
 
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label="Layout template"
+            disabled={isWorking}
+            value={templateId}
+            onChange={(e) => {
+              setTemplateId(e.target.value);
+              if (previewData) setShowLivePreview(true);
+            }}
+            className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
+          >
+            {RENDER_TEMPLATE_OPTIONS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+
+          <select
             aria-label="Render theme"
             disabled={isWorking}
             value={theme}
-            onChange={(e) => setTheme(e.target.value)}
+            onChange={(e) => {
+              setTheme(e.target.value);
+              if (previewData) setShowLivePreview(true);
+            }}
             className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
           >
-            {THEME_OPTIONS.map((t) => (
+            {RENDER_THEME_OPTIONS.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
               </option>
@@ -183,15 +285,28 @@ export function MediaPreviewPanel({
             aria-label="Font family"
             disabled={isWorking}
             value={fontFamily}
-            onChange={(e) => setFontFamily(e.target.value)}
+            onChange={(e) => {
+              setFontFamily(e.target.value);
+              if (previewData) setShowLivePreview(true);
+            }}
             className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
           >
-            {FONT_OPTIONS.map((f) => (
+            {RENDER_FONT_OPTIONS.map((f) => (
               <option key={f.value} value={f.value}>
                 {f.label}
               </option>
             ))}
           </select>
+
+          {previewData && assets.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowLivePreview((v) => !v)}
+              className="h-8 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium text-foreground hover:bg-muted transition"
+            >
+              {showLivePreview ? "Show Rendered" : "Live Preview"}
+            </button>
+          )}
 
           {format === "reel" && (
             <>
@@ -269,6 +384,7 @@ export function MediaPreviewPanel({
                 font: fontFamily,
                 motion: motionMode,
                 renderTheme: theme,
+                template: templateId,
               })
             }
             className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
@@ -324,7 +440,7 @@ export function MediaPreviewPanel({
         </div>
       )}
 
-      {!isWorking && assets.length === 0 && (
+      {!isWorking && assets.length === 0 && !livePreviewActive && (
         <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/30 py-8 text-center">
           <p className="text-sm font-medium text-foreground">
             No rendered media for v{versionNumber} yet
@@ -339,8 +455,49 @@ export function MediaPreviewPanel({
         </div>
       )}
 
+      {livePreviewActive && currentLiveSvg && (
+        <div className="mt-5 space-y-3" data-testid="live-template-preview">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Live Template Preview · {RENDER_TEMPLATE_OPTIONS.find((t) => t.value === templateId)?.label.replace("Template: ", "")} · {RENDER_THEME_OPTIONS.find((t) => t.value === theme)?.label.replace("Theme: ", "")}
+            </span>
+            {liveSvgList.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewIdx((i) => (i === 0 ? liveSvgList.length - 1 : i - 1))}
+                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] font-medium hover:bg-muted"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                </button>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {format === "reel" && safePreviewIdx === 0
+                    ? `Cover (${safePreviewIdx + 1}/${liveSvgList.length})`
+                    : `${format === "reel" ? "Scene" : "Slide"} ${safePreviewIdx + 1} / ${liveSvgList.length}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewIdx((i) => (i + 1) % liveSvgList.length)}
+                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] font-medium hover:bg-muted"
+                >
+                  Next <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="flex justify-center">
+            <div
+              className={`w-full overflow-hidden rounded-lg border border-border shadow-sm [&>svg]:h-auto [&>svg]:w-full ${
+                format === "reel" ? "max-w-[300px]" : "max-w-[360px]"
+              }`}
+              dangerouslySetInnerHTML={{ __html: currentLiveSvg }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Reel Video + Cover Preview */}
-      {format === "reel" && videoAsset && (
+      {!livePreviewActive && format === "reel" && videoAsset && (
         <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
           <div className="overflow-hidden rounded-lg border border-border bg-black">
             <video
@@ -434,7 +591,7 @@ export function MediaPreviewPanel({
       )}
 
       {/* Carousel & Single-Image Preview */}
-      {format !== "reel" && currentSlide && (
+      {!livePreviewActive && format !== "reel" && currentSlide && (
         <div className="mt-5 space-y-4">
           <div className="flex flex-col items-center gap-4 md:flex-row md:items-start">
             <div className="relative w-full max-w-[340px] overflow-hidden rounded-lg border border-border bg-muted/40 shadow-xs">
