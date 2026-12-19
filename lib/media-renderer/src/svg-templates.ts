@@ -10,6 +10,7 @@ export const RENDER_FONT_OPTIONS = [
   { value: "Montserrat", label: "Montserrat" },
   { value: "Playfair Display", label: "Playfair Display" },
   { value: "Space Grotesk", label: "Space Grotesk" },
+  { value: "Caveat", label: "Caveat (Handwritten)" },
 ] as const;
 
 export function normalizeRenderFont(raw: unknown): string {
@@ -26,6 +27,7 @@ export const RENDER_TEMPLATE_OPTIONS = [
   { value: "learner_notes", label: "Template: Learner Notes" },
   { value: "paper_clip", label: "Template: Paper Clip Note" },
   { value: "minimal_serif", label: "Template: Minimalist Quote" },
+  { value: "handwritten_accent", label: "Template: Handwritten Accent" },
 ] as const;
 
 export type RenderTemplateId = (typeof RENDER_TEMPLATE_OPTIONS)[number]["value"];
@@ -42,6 +44,7 @@ export const RENDER_THEME_OPTIONS = [
   { value: "midnight_emerald", label: "Theme: Midnight Tech" },
   { value: "warm_cream", label: "Theme: Warm Paper" },
   { value: "royal_indigo", label: "Theme: Royal Indigo" },
+  { value: "paper_cobalt", label: "Theme: Paper & Cobalt" },
 ] as const;
 
 export type RenderThemeId = (typeof RENDER_THEME_OPTIONS)[number]["value"];
@@ -131,6 +134,19 @@ const THEME_PALETTES: Record<RenderThemeId, RenderPalette> = {
     green: "#38BDF8",
     greenSoft: "#0C4A6E",
     subtitleBg: "#0F0D2E",
+  },
+  paper_cobalt: {
+    bg: "#F8F7F4",
+    surface: "#F1EFEA",
+    border: "#E2DFD7",
+    ink: "#111827",
+    muted: "#374151",
+    subtle: "#6B7280",
+    red: "#1D4ED8",
+    redSoft: "#DBEAFE",
+    green: "#0F766E",
+    greenSoft: "#CCFBF1",
+    subtitleBg: "#111827",
   },
 };
 
@@ -359,6 +375,42 @@ function renderAltSlideTemplate(params: {
 </svg>`;
   }
 
+  if (templateId === "handwritten_accent") {
+    const words = slide.headline.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    const splitAt = Math.max(1, Math.ceil(words.length * 0.6));
+    const topHeadline = words.slice(0, splitAt).join(" ").toUpperCase();
+    const scriptPhrase = words.slice(splitAt).join(" ") || formatPillarLabel(pillar);
+    const topLines = wrapText(topHeadline, 24, 3);
+    const scriptLines = wrapText(scriptPhrase, 22, 2);
+    const scriptY = 470 + topLines.length * 64 + 14;
+    const underlineY = scriptY + 18;
+    const subLines = bodyLines.length > 0 ? bodyLines.slice(0, 4) : wrapText(takeawayText || formatPillarLabel(pillar), 38, 3);
+    const cleanLogo = typeof logoUrl === "string" && logoUrl.startsWith("data:image/") ? logoUrl : null;
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  ${cleanLogo ? `<image href="${escapeXml(cleanLogo)}" x="${W - pad - 42}" y="72" width="38" height="38" preserveAspectRatio="xMidYMid meet" />` : ""}
+  <text x="${cleanLogo ? W - pad - 54 : W - pad}" y="100" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${PALETTE.subtle}" letter-spacing="2">${escapeXml(brandName.toUpperCase())}</text>
+
+  <text font-family="${uiFont}" font-size="52" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle" letter-spacing="1.2">
+    ${renderCenteredMultilineTspan(topLines, W / 2, 470, 66)}
+  </text>
+
+  <text font-family="Caveat" font-size="94" font-weight="700" fill="${accent}" text-anchor="middle">
+    ${renderCenteredMultilineTspan(scriptLines, W / 2, scriptY, 96)}
+  </text>
+  <path d="M ${W / 2 - 220} ${underlineY} Q ${W / 2 - 90} ${underlineY - 6} ${W / 2 + 10} ${underlineY - 2}" fill="none" stroke="${PALETTE.ink}" stroke-width="6" stroke-linecap="round" />
+
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${scriptY + scriptLines.length * 96 + 36}" width="${W - pad * 2}" height="${codeH}" rx="12" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="DejaVu Sans Mono" font-size="21" fill="${PALETTE.ink}">${renderMultilineTspan(codeLines, pad + 26, scriptY + scriptLines.length * 96 + 76, 34)}</text>` : ""}
+
+  <text font-family="${uiFont}" font-size="30" fill="${PALETTE.muted}" text-anchor="middle">
+    ${renderCenteredMultilineTspan(subLines, W / 2, H - 200, 44)}
+  </text>
+</svg>`;
+  }
+
   // minimal_serif — Centered Editorial Quote
   const centerY = bodyLines.length > 0 ? 450 : 540;
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -578,6 +630,27 @@ export function renderReelCoverSvg(params: {
   <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad, 460, 94)}</text>
   <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1120, 50)}</text>
   <text x="${pad}" y="${H - 120}" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S</text>
+</svg>`;
+  }
+
+  if (templateId === "handwritten_accent") {
+    const words = params.coverHeadline.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    const splitAt = Math.max(1, Math.ceil(words.length * 0.6));
+    const topHeadline = words.slice(0, splitAt).join(" ").toUpperCase();
+    const scriptPhrase = words.slice(splitAt).join(" ") || formatPillarLabel(params.pillar);
+    const topLines = wrapText(topHeadline, 20, 3);
+    const scriptLines = wrapText(scriptPhrase, 18, 2);
+    const scriptY = 760 + topLines.length * 76 + 18;
+    const cleanLogo = typeof logoUrl === "string" && logoUrl.startsWith("data:image/") ? logoUrl : null;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  ${cleanLogo ? `<image href="${escapeXml(cleanLogo)}" x="${W - pad - 44}" y="114" width="42" height="42" preserveAspectRatio="xMidYMid meet" />` : ""}
+  <text x="${cleanLogo ? W - pad - 56 : W - pad}" y="144" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}" letter-spacing="2">${escapeXml(params.brandName.toUpperCase())}</text>
+  <text font-family="${uiFont}" font-size="60" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle" letter-spacing="1.2">${renderCenteredMultilineTspan(topLines, W / 2, 760, 76)}</text>
+  <text font-family="Caveat" font-size="108" font-weight="700" fill="${PALETTE.red}" text-anchor="middle">${renderCenteredMultilineTspan(scriptLines, W / 2, scriptY, 108)}</text>
+  <path d="M ${W / 2 - 240} ${scriptY + 20} Q ${W / 2 - 90} ${scriptY + 14} ${W / 2 + 20} ${scriptY + 18}" fill="none" stroke="${PALETTE.ink}" stroke-width="7" stroke-linecap="round" />
+  <text font-family="${uiFont}" font-size="32" fill="${PALETTE.muted}" text-anchor="middle">${renderCenteredMultilineTspan(objectiveLines, W / 2, H - 300, 48)}</text>
 </svg>`;
   }
 
