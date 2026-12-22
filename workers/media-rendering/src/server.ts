@@ -90,6 +90,7 @@ const server = http.createServer(async (req, res) => {
         theme?: unknown;
         templateId?: unknown;
         includeLogo?: unknown;
+        voiceId?: unknown;
       };
       if (typeof parsed.jobId === "string") {
         jobId = parsed.jobId.trim();
@@ -101,6 +102,9 @@ const server = http.createServer(async (req, res) => {
         theme: normalizeRenderTheme(parsed.theme),
         templateId: normalizeRenderTemplate(parsed.templateId),
         includeLogo: parsed.includeLogo !== false,
+        voiceId: typeof parsed.voiceId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(parsed.voiceId.trim())
+          ? parsed.voiceId.trim()
+          : undefined,
       };
     } catch {
       sendJson(res, 400, { error: "Invalid JSON body" });

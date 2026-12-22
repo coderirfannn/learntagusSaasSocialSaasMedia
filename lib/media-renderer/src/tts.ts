@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-const DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"; // Adam — clear narration
+const DEFAULT_VOICE_ID = "1qEiC6qsybMkmnNdVMbK"; // Indian tech-mentor voice
 const DEFAULT_MODEL_ID = "eleven_multilingual_v2";
 
 export type ReelAudioMode = "voiceover" | "music" | "voiceover_music";
@@ -300,12 +300,15 @@ export async function generateReelAudio(params: {
   outDir: string;
   ffmpegBin: string;
   ffprobeBin: string;
+  voiceId?: string;
 }): Promise<ElevenLabsReelAudioResult | null> {
   const apiKey = process.env["ELEVENLABS_API_KEY"]?.trim();
   if (!apiKey) return null;
 
   const voiceId =
-    process.env["ELEVENLABS_VOICE_ID"]?.trim() || DEFAULT_VOICE_ID;
+    params.voiceId?.trim() ||
+    process.env["ELEVENLABS_VOICE_ID"]?.trim() ||
+    DEFAULT_VOICE_ID;
   const modelId =
     process.env["ELEVENLABS_MODEL_ID"]?.trim() || DEFAULT_MODEL_ID;
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useGetContentPostAssets,
   useGetWorkspace,
@@ -77,7 +77,25 @@ export function MediaPreviewPanel({
   const [theme, setTheme] = useState<string>("light_editorial");
   const [templateId, setTemplateId] = useState<string>("editorial_default");
   const [includeLogo, setIncludeLogo] = useState<boolean>(true);
+  const [voiceId, setVoiceId] = useState<string>("1qEiC6qsybMkmnNdVMbK");
+  const [customVoiceId, setCustomVoiceId] = useState<string>("");
   const [renderError, setRenderError] = useState<string | null>(null);
+
+  const voicesQuery = useQuery({
+    queryKey: ["media-voices"],
+    enabled: format === "reel",
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const res = await fetch("/api/media/voices", { credentials: "include" });
+      if (!res.ok) return { voices: [] as Array<{ voiceId: string; name: string; accent?: string; gender?: string }> };
+      return (await res.json()) as {
+        voices: Array<{ voiceId: string; name: string; accent?: string; gender?: string }>;
+      };
+    },
+  });
+  const voiceOptions = voicesQuery.data?.voices?.length
+    ? voicesQuery.data.voices
+    : [{ voiceId: "1qEiC6qsybMkmnNdVMbK", name: "Indian Tech Mentor (Default)", accent: "indian", gender: "male" }];
 
   const assetsQuery = useGetContentPostAssets(postId, {
     query: {
@@ -99,6 +117,7 @@ export function MediaPreviewPanel({
       renderTheme,
       template,
       withLogo,
+      selectedVoiceId,
     }: {
       id: string;
       mode: ReelAudioMode;
@@ -107,6 +126,7 @@ export function MediaPreviewPanel({
       renderTheme: string;
       template: string;
       withLogo: boolean;
+      selectedVoiceId?: string;
     }) => {
       const res = await fetch(`/api/content/posts/${encodeURIComponent(id)}/render`, {
         method: "POST",
@@ -119,6 +139,7 @@ export function MediaPreviewPanel({
           theme: renderTheme,
           templateId: template,
           includeLogo: withLogo,
+          ...(selectedVoiceId ? { voiceId: selectedVoiceId } : {}),
         }),
       });
       if (!res.ok) {
@@ -380,6 +401,37 @@ export function MediaPreviewPanel({
                   </button>
                 ))}
               </div>
+
+              {audioMode !== "music" && (
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Character voice"
+                    data-testid="select-voice"
+                    disabled={isWorking}
+                    value={voiceId}
+                    onChange={(e) => setVoiceId(e.target.value)}
+                    className="h-8 max-w-[200px] rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
+                  >
+                    {voiceOptions.map((v) => (
+                      <option key={v.voiceId} value={v.voiceId}>
+                        {v.name}
+                      </option>
+                    ))}
+                    <option value="__custom__">Custom Voice ID...</option>
+                  </select>
+                  {voiceId === "__custom__" && (
+                    <input
+                      type="text"
+                      data-testid="input-custom-voice-id"
+                      disabled={isWorking}
+                      value={customVoiceId}
+                      onChange={(e) => setCustomVoiceId(e.target.value)}
+                      placeholder="Paste Voice ID"
+                      className="h-8 w-36 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none"
+                    />
+                  )}
+                </div>
+              )}
             </>
           )}
 
@@ -417,6 +469,12 @@ export function MediaPreviewPanel({
                 renderTheme: theme,
                 template: templateId,
                 withLogo: Boolean(savedLogoUrl && includeLogo),
+                selectedVoiceId:
+                  format === "reel" && audioMode !== "music"
+                    ? voiceId === "__custom__"
+                      ? customVoiceId.trim() || undefined
+                      : voiceId
+                    : undefined,
               })
             }
             className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"

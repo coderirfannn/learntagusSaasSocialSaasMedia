@@ -49,6 +49,7 @@ export interface RenderOptions {
   theme?: RenderThemeId;
   templateId?: RenderTemplateId;
   includeLogo?: boolean;
+  voiceId?: string;
 }
 
 export async function processRenderJob(
@@ -162,6 +163,7 @@ export async function processRenderJob(
         theme: normalizeRenderTheme(options?.theme),
         templateId: normalizeRenderTemplate(options?.templateId),
         logoUrl,
+        voiceId: options?.voiceId,
       });
     } else {
       renderedFiles = await renderSlidesToPngs({
@@ -182,6 +184,7 @@ export async function processRenderJob(
         theme: normalizeRenderTheme(options?.theme),
         templateId: normalizeRenderTemplate(options?.templateId),
         logoUrl,
+        voiceId: options?.voiceId,
       });
     }
 

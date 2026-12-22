@@ -207,6 +207,7 @@ export async function renderSlidesToPngs(params: {
   theme?: string;
   templateId?: string;
   logoUrl?: string | null;
+  voiceId?: string;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.slides].sort((a, b) => a.slideIndex - b.slideIndex);
   if (sorted.length === 0) {
@@ -279,6 +280,7 @@ export async function renderReelToMp4(params: {
   theme?: string;
   templateId?: string;
   logoUrl?: string | null;
+  voiceId?: string;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.scenes].sort((a, b) => a.sceneIndex - b.sceneIndex);
   if (sorted.length === 0) {
@@ -300,6 +302,7 @@ export async function renderReelToMp4(params: {
     outDir: params.outDir,
     ffmpegBin,
     ffprobeBin,
+    voiceId: params.voiceId,
   });
 
   const totalDurationMs = sorted.reduce((acc, s) => acc + s.durationMs, 0);

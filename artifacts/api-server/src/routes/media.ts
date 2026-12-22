@@ -16,6 +16,71 @@ import { executeRenderJob } from "../lib/render-service";
 
 const router: IRouter = Router();
 
+interface VoiceOptionDto {
+  voiceId: string;
+  name: string;
+  accent?: string;
+  gender?: string;
+}
+
+const FALLBACK_VOICES: VoiceOptionDto[] = [
+  { voiceId: "1qEiC6qsybMkmnNdVMbK", name: "Indian Tech Mentor (Default)", accent: "indian", gender: "male" },
+  { voiceId: "pNInz6obpgDQGcFmaJgB", name: "Adam - Dominant, Firm", accent: "american", gender: "male" },
+  { voiceId: "TX3LPaxmHKxFdv7VOQHJ", name: "Liam - Social Media Creator", accent: "american", gender: "male" },
+  { voiceId: "Xb7hH8MSUJpSbSDYk0k2", name: "Alice - Engaging Educator", accent: "british", gender: "female" },
+  { voiceId: "EXAVITQu4vr4xnSDxMaL", name: "Sarah - Reassuring, Confident", accent: "american", gender: "female" },
+  { voiceId: "JBFqnCBsd6RMkjVDRZzb", name: "George - Warm Storyteller", accent: "british", gender: "male" },
+];
+
+let cachedVoices: { items: VoiceOptionDto[]; expiresAt: number } | null = null;
+
+router.get("/media/voices", requireAuth, async (_req, res) => {
+  if (cachedVoices && Date.now() < cachedVoices.expiresAt) {
+    res.json({ voices: cachedVoices.items });
+    return;
+  }
+
+  const apiKey = process.env["ELEVENLABS_API_KEY"]?.trim();
+  if (!apiKey) {
+    res.json({ voices: FALLBACK_VOICES });
+    return;
+  }
+
+  try {
+    const r = await fetch("https://api.elevenlabs.io/v1/voices", {
+      headers: { "xi-api-key": apiKey },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!r.ok) {
+      res.json({ voices: FALLBACK_VOICES });
+      return;
+    }
+    const data = (await r.json()) as {
+      voices?: Array<{
+        voice_id: string;
+        name: string;
+        labels?: { accent?: string; gender?: string };
+      }>;
+    };
+    const apiVoices: VoiceOptionDto[] = (data.voices ?? []).map((v) => ({
+      voiceId: v.voice_id,
+      name: v.name,
+      accent: v.labels?.accent,
+      gender: v.labels?.gender,
+    }));
+
+    const hasIndianDefault = apiVoices.some((v) => v.voiceId === "1qEiC6qsybMkmnNdVMbK");
+    const items = hasIndianDefault
+      ? apiVoices
+      : [FALLBACK_VOICES[0]!, ...apiVoices];
+
+    cachedVoices = { items, expiresAt: Date.now() + 5 * 60_000 };
+    res.json({ voices: items });
+  } catch {
+    res.json({ voices: FALLBACK_VOICES });
+  }
+});
+
 function serializeRenderJob(job: RenderJob) {
   return {
     id: job.id,
@@ -80,6 +145,7 @@ router.post(
         theme?: unknown;
         templateId?: unknown;
         includeLogo?: unknown;
+        voiceId?: unknown;
       };
       const rawAudioMode = bodyObj.audioMode ?? req.query["audioMode"];
       const audioMode =
@@ -106,6 +172,10 @@ router.post(
           ? bodyObj.templateId.trim()
           : "editorial_default";
       const includeLogo = bodyObj.includeLogo !== false;
+      const voiceId =
+        typeof bodyObj.voiceId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(bodyObj.voiceId.trim())
+          ? bodyObj.voiceId.trim()
+          : undefined;
 
       const [post] = await db
         .select()
@@ -161,7 +231,7 @@ router.post(
               "Content-Type": "application/json",
               ...(workerSecret ? { Authorization: `Bearer ${workerSecret}` } : {}),
             },
-            body: JSON.stringify({ jobId: job.id, audioMode, fontFamily, motionMode, theme, templateId, includeLogo }),
+            body: JSON.stringify({ jobId: job.id, audioMode, fontFamily, motionMode, theme, templateId, includeLogo, voiceId }),
             signal: AbortSignal.timeout(55_000),
           });
           if (!dispatchRes.ok) {
