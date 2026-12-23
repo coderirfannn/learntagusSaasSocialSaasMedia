@@ -913,7 +913,7 @@ export function renderReelSceneSvg(params: {
   const narrationLines = wrapText(scene.narrationText, 30, 4);
   const subtitleLines = wrapText(scene.subtitleText, 32, 3);
   const safeCardWidth = W - pad - 128; // Leave right safe-zone margin for IG/YT action buttons
-  const sceneTag = `SCENE ${String(scene.sceneIndex).padStart(2, "0")} / ${String(totalScenes).padStart(2, "0")}`;
+  const stepBadge = `${String(scene.sceneIndex).padStart(2, "0")} / ${String(totalScenes).padStart(2, "0")}`;
 
   const subtitleBlock = `
   <rect x="${pad}" y="1350" width="${safeCardWidth}" height="210" rx="20" fill="${PALETTE.subtitleBg}" />
@@ -932,7 +932,6 @@ export function renderReelSceneSvg(params: {
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
   <rect width="${W}" height="780" fill="${accent}" />
   <text x="${pad}" y="128" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF" opacity="0.9">${escapeXml(formatPillarLabel(pillar))}</text>
-  <text x="${W - pad}" y="128" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF" opacity="0.9">${sceneTag}</text>
   <rect x="${pad}" y="154" width="${W - pad * 2}" height="8" rx="4" fill="#FFFFFF" opacity="0.28" />
   <rect x="${pad}" y="154" width="${progressWidth}" height="8" rx="4" fill="#FFFFFF" />
   <text font-family="${uiFont}" font-size="70" font-weight="700" fill="#FFFFFF">
@@ -957,8 +956,8 @@ export function renderReelSceneSvg(params: {
   <circle cx="110" cy="148" r="10" fill="#EF4444" />
   <circle cx="144" cy="148" r="10" fill="#F59E0B" />
   <circle cx="178" cy="148" r="10" fill="#10B981" />
-  <text x="${W / 2}" y="156" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(brandName.toLowerCase())}.scene_${String(scene.sceneIndex).padStart(2, "0")}.ts</text>
-  <text x="${W - 104}" y="156" text-anchor="end" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accent}">${sceneTag}</text>
+  <text x="${W / 2}" y="156" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(brandName.toLowerCase().replace(/[^a-z0-9]/g, "") || "studio")}.ts</text>
+  <text x="${W - 104}" y="156" text-anchor="end" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accent}">${stepBadge}</text>
   <rect x="104" y="182" width="${W - 208}" height="6" rx="3" fill="${PALETTE.border}" />
   <rect x="104" y="182" width="${Math.round(((W - 208) * scene.sceneIndex) / Math.max(1, totalScenes))}" height="6" rx="3" fill="${accent}" />
 
@@ -979,8 +978,8 @@ export function renderReelSceneSvg(params: {
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
   ${renderBrandHeaderText({ x: pad, y: 132, brandName, logoUrl, fontFamily: uiFont, fontSize: 28, fill: PALETTE.ink, logoSize: 40 })}
-  <rect x="${W - pad - 210}" y="96" width="210" height="46" rx="23" fill="${accentSoft}" />
-  <text x="${W - pad - 105}" y="126" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${sceneTag}</text>
+  <rect x="${W - pad - 132}" y="96" width="132" height="46" rx="23" fill="${accentSoft}" />
+  <text x="${W - pad - 66}" y="126" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${stepBadge}</text>
 
   <rect x="${pad}" y="190" width="${W - pad * 2}" height="580" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
   <rect x="${pad + 34}" y="232" width="${Math.min(460, formatPillarLabel(pillar).length * 15 + 42)}" height="42" rx="21" fill="${accentSoft}" />
@@ -1008,7 +1007,7 @@ export function renderReelSceneSvg(params: {
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
   ${renderBrandHeaderText({ x: pad, y: 130, brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.subtle, letterSpacing: "2", logoSize: 38 })}
-  <text x="${W - pad}" y="130" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">${sceneTag}</text>
+  <text x="${W - pad}" y="130" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">${stepBadge}</text>
   <text font-family="${uiFont}" font-size="58" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle">${renderCenteredMultilineTspan(topWords, W / 2, 340, 72)}</text>
   <text font-family="Caveat" font-size="102" font-weight="700" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(scriptWords, W / 2, scriptY, 100)}</text>
   <path d="M ${W / 2 - 210} ${scriptY + 18} Q ${W / 2 - 80} ${scriptY + 12} ${W / 2 + 20} ${scriptY + 16}" fill="none" stroke="${PALETTE.ink}" stroke-width="6" stroke-linecap="round" />
@@ -1039,9 +1038,9 @@ export function renderReelSceneSvg(params: {
   ${decoBg}
   <rect x="0" y="0" width="${W}" height="14" fill="${accent}" />
 
-  <!-- Top Brand & Scene Progress -->
+  <!-- Top Brand & Progress -->
   ${renderBrandHeaderText({ x: pad, y: 130, brandName, logoUrl, fontFamily: uiFont, fontSize: 28, fill: PALETTE.ink, letterSpacing: "1.5", logoSize: 42 })}
-  <text x="${W - pad}" y="130" text-anchor="end" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.muted}">${sceneTag}</text>
+  <text x="${W - pad}" y="130" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.muted}">${stepBadge}</text>
 
   <!-- Progress Track -->
   <rect x="${pad}" y="158" width="${W - pad * 2}" height="8" rx="4" fill="${PALETTE.border}" />
