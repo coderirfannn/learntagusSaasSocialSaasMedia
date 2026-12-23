@@ -235,3 +235,78 @@ export async function uploadYouTubeShort(params: {
     permalink: `https://youtube.com/shorts/${json.id}`,
   };
 }
+
+export async function fetchYouTubeChannelStats(accessToken: string): Promise<{
+  subscriberCount: number | null;
+  viewCount: number | null;
+  videoCount: number | null;
+  rawMetrics: Record<string, unknown>;
+}> {
+  const res = await fetch(
+    "https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true",
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const json = (await res.json()) as {
+    items?: Array<{
+      statistics?: {
+        subscriberCount?: string;
+        viewCount?: string;
+        videoCount?: string;
+      };
+    }>;
+    error?: { message?: string };
+  };
+  if (!res.ok) {
+    throw new Error(json.error?.message || `YouTube channel stats failed (${res.status})`);
+  }
+  const stats = json.items?.[0]?.statistics ?? {};
+  const toNum = (v?: string) => (v !== undefined && !Number.isNaN(Number(v)) ? Number(v) : null);
+  return {
+    subscriberCount: toNum(stats.subscriberCount),
+    viewCount: toNum(stats.viewCount),
+    videoCount: toNum(stats.videoCount),
+    rawMetrics: { platform: "youtube", statistics: stats },
+  };
+}
+
+export async function fetchYouTubeVideoStats(params: {
+  videoId: string;
+  accessToken: string;
+}): Promise<{
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  rawMetrics: Record<string, unknown>;
+}> {
+  const res = await fetch(
+    `https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${encodeURIComponent(params.videoId)}`,
+    {
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const json = (await res.json()) as {
+    items?: Array<{
+      statistics?: {
+        viewCount?: string;
+        likeCount?: string;
+        commentCount?: string;
+      };
+    }>;
+    error?: { message?: string };
+  };
+  if (!res.ok) {
+    throw new Error(json.error?.message || `YouTube video stats failed (${res.status})`);
+  }
+  const stats = json.items?.[0]?.statistics ?? {};
+  const toNum = (v?: string) => (v !== undefined && !Number.isNaN(Number(v)) ? Number(v) : null);
+  return {
+    views: toNum(stats.viewCount),
+    likes: toNum(stats.likeCount),
+    comments: toNum(stats.commentCount),
+    rawMetrics: { platform: "youtube", statistics: stats },
+  };
+}

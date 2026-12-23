@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, RefreshCw, Loader2, ExternalLink, TrendingUp, Users, Eye, Heart, Bookmark, Share2, Link2Off } from "lucide-react";
 import { Link } from "wouter";
@@ -5,13 +6,30 @@ import { getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 import { PageHeader, Panel, StatusPill, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
 import { useToast } from "@/hooks/use-toast";
 import { apiErrorMessage, formatLabel, fmtIst } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 interface AnalyticsOverview {
   connectedAccount: {
     id: string;
+    platform?: string;
     username: string;
     connectionStatus: string;
   } | null;
+  connectedAccounts?: Array<{
+    id: string;
+    platform: string;
+    username: string;
+    connectionStatus: string;
+  }>;
+  accountSnapshots?: Array<{
+    socialAccountId: string;
+    platform: string;
+    username: string;
+    metricDate: string;
+    followersCount: number | null;
+    mediaCount: number | null;
+    reachDay: number | null;
+  }>;
   latestAccountInsight: {
     metricDate: string;
     followersCount: number | null;
@@ -29,6 +47,7 @@ interface AnalyticsOverview {
   totals: {
     publishedCount: number;
     totalReach: number;
+    totalViews?: number;
     totalLikes: number;
     totalComments: number;
     totalSaves: number;
@@ -37,6 +56,8 @@ interface AnalyticsOverview {
   };
   mediaPerformance: Array<{
     publishedMediaId: string;
+    platform?: string;
+    accountUsername?: string;
     igMediaId: string;
     igPermalink: string | null;
     mediaType: string;
@@ -116,6 +137,7 @@ function MetricCard({ label, value, hint, icon }: { label: string; value: string
 export default function AnalyticsPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const [platformFilter, setPlatformFilter] = useState<"all" | "instagram" | "youtube">("all");
   const overview = useQuery({
     queryKey: OVERVIEW_KEY,
     queryFn: fetchOverview,
@@ -141,22 +163,42 @@ export default function AnalyticsPage() {
   });
 
   const d = overview.data;
+  const connectedList = d?.connectedAccounts ?? (d?.connectedAccount ? [{ ...d.connectedAccount, platform: d.connectedAccount.platform ?? "instagram" }] : []);
+  const hasAnyConnected = connectedList.some((a) => a.connectionStatus === "connected");
+  const filteredAccounts = connectedList.filter((a) => platformFilter === "all" || a.platform === platformFilter);
+  const filteredSnapshots = (d?.accountSnapshots ?? []).filter((s) => platformFilter === "all" || s.platform === platformFilter);
+  const filteredMedia = (d?.mediaPerformance ?? []).filter((m) => platformFilter === "all" || (m.platform ?? "instagram") === platformFilter);
+
+  const audienceCount = filteredSnapshots.length
+    ? filteredSnapshots.reduce((s, a) => s + (a.followersCount ?? 0), 0)
+    : d?.latestAccountInsight?.followersCount ?? null;
+  const audienceHint = filteredAccounts.length
+    ? filteredAccounts.map((a) => `${a.platform === "youtube" ? "YT" : "IG"} @${a.username}`).join(" · ")
+    : "No account";
+
+  const filteredReach = filteredMedia.reduce((s, m) => s + (m.reach ?? 0), 0);
+  const filteredLikes = filteredMedia.reduce((s, m) => s + (m.likes ?? 0), 0);
+  const filteredComments = filteredMedia.reduce((s, m) => s + (m.comments ?? 0), 0);
+  const filteredSaves = filteredMedia.reduce((s, m) => s + (m.saves ?? 0), 0);
+  const filteredShares = filteredMedia.reduce((s, m) => s + (m.shares ?? 0), 0);
+  const validRates = filteredMedia.map((m) => m.engagementRate).filter((v): v is number => v !== null);
+  const filteredAvgRate = validRates.length > 0 ? validRates.reduce((s, r) => s + r, 0) / validRates.length : null;
 
   return (
     <div>
       <PageHeader
         eyebrow="Phase 7 · Performance & insights"
         title="Analytics"
-        description="Real Meta Instagram Graph API insights. Unsupported fields are preserved as — rather than fabricated."
+        description="Real Meta Instagram Graph API & YouTube Data API insights. Unsupported fields are preserved as — rather than fabricated."
         right={
           <button
             data-testid="button-sync-analytics"
             onClick={() => sync.mutate()}
-            disabled={sync.isPending || !d?.connectedAccount || d.connectedAccount.connectionStatus !== "connected"}
+            disabled={sync.isPending || !hasAnyConnected}
             className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-foreground text-background text-[13px] font-semibold hover:opacity-90 disabled:opacity-45 transition"
           >
             {sync.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Sync Meta Insights
+            Sync Insights
           </button>
         }
       />
@@ -175,11 +217,11 @@ export default function AnalyticsPage() {
         />
       ) : (
         <div className="space-y-6">
-          {!d.connectedAccount || d.connectedAccount.connectionStatus !== "connected" ? (
+          {!hasAnyConnected ? (
             <div className="rounded-xl border border-brand-amber/35 bg-brand-amber/6 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-[13px]">
                 <Link2Off className="h-4 w-4 text-brand-amber shrink-0" />
-                <span>Connect an Instagram Professional account in Settings to sync live Meta insights.</span>
+                <span>Connect an Instagram or YouTube account in Settings to sync live insights.</span>
               </div>
               <Link href="/settings" className="text-[12.5px] font-semibold underline hover:opacity-80">
                 Open Settings
@@ -187,29 +229,59 @@ export default function AnalyticsPage() {
             </div>
           ) : null}
 
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all", label: "All Platforms" },
+                { id: "instagram", label: "Instagram" },
+                { id: "youtube", label: "YouTube Shorts" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setPlatformFilter(tab.id)}
+                className={cn(
+                  "h-8 rounded-lg px-3 text-[12.5px] font-medium border transition",
+                  platformFilter === tab.id
+                    ? "bg-foreground text-background border-foreground"
+                    : "bg-card text-muted-foreground border-border hover:text-foreground",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
-              label="Followers"
-              value={fmtNum(d.latestAccountInsight?.followersCount)}
-              hint={d.connectedAccount ? `@${d.connectedAccount.username}` : "No account"}
+              label={platformFilter === "youtube" ? "Subscribers" : platformFilter === "instagram" ? "Followers" : "Followers & Subscribers"}
+              value={fmtNum(audienceCount)}
+              hint={audienceHint}
               icon={<Users className="h-4 w-4" />}
             />
             <MetricCard
-              label="Total Post Reach"
-              value={d.totals.publishedCount > 0 ? fmtNum(d.totals.totalReach) : "—"}
-              hint={`${d.totals.publishedCount} published post(s)`}
+              label={platformFilter === "youtube" ? "Total Video Views" : "Total Reach / Views"}
+              value={filteredMedia.length > 0 ? fmtNum(filteredReach) : "—"}
+              hint={`${filteredMedia.length} published post(s)`}
               icon={<Eye className="h-4 w-4" />}
             />
             <MetricCard
               label="Avg Engagement Rate"
-              value={fmtRate(d.totals.avgEngagementRate)}
-              hint="(likes + comments + saves + shares) / reach"
+              value={fmtRate(filteredAvgRate)}
+              hint="(interactions) / reach or views"
               icon={<TrendingUp className="h-4 w-4" />}
             />
             <MetricCard
-              label="Saves & Shares"
-              value={d.totals.publishedCount > 0 ? `${fmtNum(d.totals.totalSaves)} / ${fmtNum(d.totals.totalShares)}` : "—"}
-              hint={`${fmtNum(d.totals.totalLikes)} likes · ${fmtNum(d.totals.totalComments)} comments`}
+              label={platformFilter === "youtube" ? "Likes & Comments" : "Saves & Shares"}
+              value={
+                filteredMedia.length > 0
+                  ? platformFilter === "youtube"
+                    ? `${fmtNum(filteredLikes)} / ${fmtNum(filteredComments)}`
+                    : `${fmtNum(filteredSaves)} / ${fmtNum(filteredShares)}`
+                  : "—"
+              }
+              hint={`${fmtNum(filteredLikes)} likes · ${fmtNum(filteredComments)} comments`}
               icon={<Bookmark className="h-4 w-4" />}
             />
           </div>
@@ -225,9 +297,9 @@ export default function AnalyticsPage() {
               )
             }
           >
-            {!d.mediaPerformance.length ? (
+            {!filteredMedia.length ? (
               <EmptyNote icon={<BarChart3 className="h-4 w-4" />} title="No published media yet">
-                Once posts are published to Instagram and synced, reach, saves, shares, views, and engagement rate will appear here.
+                Once posts are published to Instagram or YouTube Shorts and synced, reach, views, likes, and engagement rate will appear here.
               </EmptyNote>
             ) : (
               <div className="overflow-x-auto">
@@ -235,6 +307,7 @@ export default function AnalyticsPage() {
                   <thead>
                     <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground font-mono">
                       <th className="py-2.5 pr-4">Post</th>
+                      <th className="py-2.5 px-3">Platform</th>
                       <th className="py-2.5 px-3">Format</th>
                       <th className="py-2.5 px-3 text-right">Reach</th>
                       <th className="py-2.5 px-3 text-right">Views</th>
@@ -246,7 +319,7 @@ export default function AnalyticsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70">
-                    {d.mediaPerformance.map((m) => (
+                    {filteredMedia.map((m) => (
                       <tr key={m.publishedMediaId} className="hover:bg-muted/40">
                         <td className="py-3 pr-4 max-w-[260px]">
                           <div className="font-medium truncate">{m.postTitle}</div>
@@ -254,10 +327,22 @@ export default function AnalyticsPage() {
                             <span>{fmtIst(m.publishedAt, { month: "short", day: "2-digit" })}</span>
                             {m.igPermalink && (
                               <a href={m.igPermalink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-green hover:underline">
-                                IG <ExternalLink className="h-3 w-3" />
+                                {m.platform === "youtube" ? "YouTube" : "IG"} <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
                           </div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span
+                            className={cn(
+                              "rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold",
+                              m.platform === "youtube"
+                                ? "bg-red-500/15 text-[#E5484D]"
+                                : "bg-secondary text-foreground",
+                            )}
+                          >
+                            {m.platform === "youtube" ? "YT Shorts" : "Instagram"}
+                          </span>
                         </td>
                         <td className="py-3 px-3">
                           <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{formatLabel(m.format)}</span>

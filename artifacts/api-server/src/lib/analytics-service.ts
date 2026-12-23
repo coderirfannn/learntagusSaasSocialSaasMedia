@@ -16,9 +16,16 @@ import {
 } from "@workspace/db";
 import {
   decryptSecretToken,
+  encryptSecretToken,
   fetchAccountInsights,
   fetchMediaInsights,
 } from "@workspace/instagram-adapter";
+import {
+  fetchYouTubeChannelStats,
+  fetchYouTubeVideoStats,
+  getYouTubeOAuthReadiness,
+  refreshYouTubeAccessToken,
+} from "./youtube-adapter";
 
 function getIstDateString(date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -64,9 +71,25 @@ function computePerformanceScore(params: {
 export interface AnalyticsOverviewDto {
   connectedAccount: {
     id: string;
+    platform?: string;
     username: string;
     connectionStatus: string;
   } | null;
+  connectedAccounts: Array<{
+    id: string;
+    platform: string;
+    username: string;
+    connectionStatus: string;
+  }>;
+  accountSnapshots: Array<{
+    socialAccountId: string;
+    platform: string;
+    username: string;
+    metricDate: string;
+    followersCount: number | null;
+    mediaCount: number | null;
+    reachDay: number | null;
+  }>;
   latestAccountInsight: {
     metricDate: string;
     followersCount: number | null;
@@ -84,6 +107,7 @@ export interface AnalyticsOverviewDto {
   totals: {
     publishedCount: number;
     totalReach: number;
+    totalViews: number;
     totalLikes: number;
     totalComments: number;
     totalSaves: number;
@@ -92,6 +116,8 @@ export interface AnalyticsOverviewDto {
   };
   mediaPerformance: Array<{
     publishedMediaId: string;
+    platform: string;
+    accountUsername: string;
     igMediaId: string;
     igPermalink: string | null;
     mediaType: string;
@@ -180,38 +206,113 @@ export async function syncWorkspaceAnalytics(workspaceId: string): Promise<{
     }
 
     try {
-      const acctSnap = await fetchAccountInsights({
-        igUserId: account.externalAccountId,
-        accessToken,
-      });
+      if (account.platform === "youtube") {
+        let ytRefreshToken: string | null = null;
+        try {
+          const parsedCred = JSON.parse(accessToken) as {
+            accessToken?: string;
+            refreshToken?: string | null;
+          };
+          if (parsedCred.accessToken) accessToken = parsedCred.accessToken;
+          if (parsedCred.refreshToken) ytRefreshToken = parsedCred.refreshToken;
+        } catch {
+          // plain token fallback
+        }
 
-      await db
-        .insert(accountInsightsTable)
-        .values({
-          workspaceId,
-          socialAccountId: account.id,
-          metricDate,
-          followersCount: acctSnap.followersCount,
-          followsCount: acctSnap.followsCount,
-          mediaCount: acctSnap.mediaCount,
-          reachDay: acctSnap.reachDay,
-          profileViewsDay: acctSnap.profileViewsDay,
-          rawMetrics: acctSnap.rawMetrics,
-        })
-        .onConflictDoUpdate({
-          target: [
-            accountInsightsTable.socialAccountId,
-            accountInsightsTable.metricDate,
-          ],
-          set: {
+        const needsRefresh =
+          !account.tokenExpiresAt ||
+          account.tokenExpiresAt.getTime() <= Date.now() + 5 * 60_000;
+        if (needsRefresh && ytRefreshToken) {
+          const readiness = getYouTubeOAuthReadiness();
+          if (readiness.configured) {
+            const refreshed = await refreshYouTubeAccessToken({
+              refreshToken: ytRefreshToken,
+              clientId: readiness.clientId,
+              clientSecret: readiness.clientSecret,
+            });
+            accessToken = refreshed.accessToken;
+            const enc = encryptSecretToken(
+              JSON.stringify({ accessToken, refreshToken: ytRefreshToken }),
+            );
+            const newExpiry = new Date(Date.now() + refreshed.expiresInSeconds * 1000);
+            await db
+              .update(socialCredentialsTable)
+              .set({
+                accessTokenCiphertext: enc.ciphertext,
+                accessTokenIv: enc.iv,
+                accessTokenAuthTag: enc.authTag,
+                expiresAt: newExpiry,
+                rotatedAt: new Date(),
+                updatedAt: new Date(),
+              })
+              .where(eq(socialCredentialsTable.id, cred.id));
+            await db
+              .update(socialAccountsTable)
+              .set({ tokenExpiresAt: newExpiry, updatedAt: new Date() })
+              .where(eq(socialAccountsTable.id, account.id));
+          }
+        }
+
+        const ytAcctSnap = await fetchYouTubeChannelStats(accessToken);
+        await db
+          .insert(accountInsightsTable)
+          .values({
+            workspaceId,
+            socialAccountId: account.id,
+            metricDate,
+            followersCount: ytAcctSnap.subscriberCount,
+            followsCount: null,
+            mediaCount: ytAcctSnap.videoCount,
+            reachDay: ytAcctSnap.viewCount,
+            profileViewsDay: null,
+            rawMetrics: ytAcctSnap.rawMetrics,
+          })
+          .onConflictDoUpdate({
+            target: [
+              accountInsightsTable.socialAccountId,
+              accountInsightsTable.metricDate,
+            ],
+            set: {
+              followersCount: ytAcctSnap.subscriberCount,
+              mediaCount: ytAcctSnap.videoCount,
+              reachDay: ytAcctSnap.viewCount,
+              rawMetrics: ytAcctSnap.rawMetrics,
+            },
+          });
+      } else {
+        const acctSnap = await fetchAccountInsights({
+          igUserId: account.externalAccountId,
+          accessToken,
+        });
+
+        await db
+          .insert(accountInsightsTable)
+          .values({
+            workspaceId,
+            socialAccountId: account.id,
+            metricDate,
             followersCount: acctSnap.followersCount,
             followsCount: acctSnap.followsCount,
             mediaCount: acctSnap.mediaCount,
             reachDay: acctSnap.reachDay,
             profileViewsDay: acctSnap.profileViewsDay,
             rawMetrics: acctSnap.rawMetrics,
-          },
-        });
+          })
+          .onConflictDoUpdate({
+            target: [
+              accountInsightsTable.socialAccountId,
+              accountInsightsTable.metricDate,
+            ],
+            set: {
+              followersCount: acctSnap.followersCount,
+              followsCount: acctSnap.followsCount,
+              mediaCount: acctSnap.mediaCount,
+              reachDay: acctSnap.reachDay,
+              profileViewsDay: acctSnap.profileViewsDay,
+              rawMetrics: acctSnap.rawMetrics,
+            },
+          });
+      }
       syncedAccounts += 1;
     } catch (err) {
       errors.push(
@@ -255,11 +356,36 @@ export async function syncWorkspaceAnalytics(workspaceId: string): Promise<{
 
     for (const row of mediaRows) {
       try {
-        const snap = await fetchMediaInsights({
-          igMediaId: row.media.igMediaId,
-          mediaType: row.media.mediaType,
-          accessToken,
-        });
+        const snap =
+          account.platform === "youtube"
+            ? await (async () => {
+                const ytStats = await fetchYouTubeVideoStats({
+                  videoId: row.media.igMediaId,
+                  accessToken,
+                });
+                const eng =
+                  ytStats.views && ytStats.views > 0
+                    ? ((ytStats.likes ?? 0) + (ytStats.comments ?? 0)) / ytStats.views
+                    : null;
+                return {
+                  reach: ytStats.views,
+                  impressions: ytStats.views,
+                  likes: ytStats.likes,
+                  comments: ytStats.comments,
+                  saves: null as number | null,
+                  shares: null as number | null,
+                  views: ytStats.views,
+                  avgWatchTimeMs: null as number | null,
+                  totalWatchTimeMs: null as number | null,
+                  engagementRate: eng,
+                  rawMetrics: ytStats.rawMetrics,
+                };
+              })()
+            : await fetchMediaInsights({
+                igMediaId: row.media.igMediaId,
+                mediaType: row.media.mediaType,
+                accessToken,
+              });
 
         await db.insert(mediaInsightsTable).values({
           workspaceId,
@@ -406,19 +532,28 @@ export async function syncWorkspaceAnalytics(workspaceId: string): Promise<{
 export async function getAnalyticsOverview(
   workspaceId: string,
 ): Promise<AnalyticsOverviewDto> {
-  const [account] = await db
+  const accounts = await db
     .select()
     .from(socialAccountsTable)
     .where(eq(socialAccountsTable.workspaceId, workspaceId))
-    .orderBy(desc(socialAccountsTable.createdAt))
-    .limit(1);
+    .orderBy(desc(socialAccountsTable.createdAt));
+
+  const account = accounts[0];
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
 
   const accountHistoryRows = await db
     .select()
     .from(accountInsightsTable)
     .where(eq(accountInsightsTable.workspaceId, workspaceId))
     .orderBy(desc(accountInsightsTable.metricDate))
-    .limit(14);
+    .limit(30);
+
+  const latestSnapshotByAccount = new Map<string, (typeof accountHistoryRows)[number]>();
+  for (const r of accountHistoryRows) {
+    if (!latestSnapshotByAccount.has(r.socialAccountId)) {
+      latestSnapshotByAccount.set(r.socialAccountId, r);
+    }
+  }
 
   const publishedRows = await db
     .select({
@@ -442,14 +577,14 @@ export async function getAnalyticsOverview(
     )
     .where(eq(publishedMediaTable.workspaceId, workspaceId))
     .orderBy(desc(publishedMediaTable.publishedAt))
-    .limit(30);
+    .limit(50);
 
   const allInsights = await db
     .select()
     .from(mediaInsightsTable)
     .where(eq(mediaInsightsTable.workspaceId, workspaceId))
     .orderBy(desc(mediaInsightsTable.capturedAt))
-    .limit(200);
+    .limit(250);
 
   const latestInsightByMedia = new Map<string, (typeof allInsights)[number]>();
   for (const row of allInsights) {
@@ -468,8 +603,16 @@ export async function getAnalyticsOverview(
 
   const mediaPerformance = publishedRows.map((row) => {
     const ins = latestInsightByMedia.get(row.media.id);
+    const acct = accountById.get(row.media.socialAccountId);
+    const inferredPlatform =
+      acct?.platform ??
+      (row.media.igPermalink?.includes("youtube.com") || row.media.igPermalink?.includes("youtu.be")
+        ? "youtube"
+        : "instagram");
     return {
       publishedMediaId: row.media.id,
+      platform: inferredPlatform,
+      accountUsername: acct?.username ?? "",
       igMediaId: row.media.igMediaId,
       igPermalink: row.media.igPermalink ?? null,
       mediaType: row.media.mediaType,
@@ -502,6 +645,7 @@ export async function getAnalyticsOverview(
   const totals = {
     publishedCount: mediaPerformance.length,
     totalReach: mediaPerformance.reduce((s, m) => s + (m.reach ?? 0), 0),
+    totalViews: mediaPerformance.reduce((s, m) => s + (m.views ?? 0), 0),
     totalLikes: mediaPerformance.reduce((s, m) => s + (m.likes ?? 0), 0),
     totalComments: mediaPerformance.reduce((s, m) => s + (m.comments ?? 0), 0),
     totalSaves: mediaPerformance.reduce((s, m) => s + (m.saves ?? 0), 0),
@@ -529,10 +673,29 @@ export async function getAnalyticsOverview(
     connectedAccount: account
       ? {
           id: account.id,
+          platform: account.platform,
           username: account.username,
           connectionStatus: account.connectionStatus,
         }
       : null,
+    connectedAccounts: accounts.map((a) => ({
+      id: a.id,
+      platform: a.platform,
+      username: a.username,
+      connectionStatus: a.connectionStatus,
+    })),
+    accountSnapshots: accounts.map((a) => {
+      const snap = latestSnapshotByAccount.get(a.id);
+      return {
+        socialAccountId: a.id,
+        platform: a.platform,
+        username: a.username,
+        metricDate: snap?.metricDate ?? "",
+        followersCount: snap?.followersCount ?? null,
+        mediaCount: snap?.mediaCount ?? null,
+        reachDay: snap?.reachDay ?? null,
+      };
+    }),
     latestAccountInsight: latest
       ? {
           metricDate: latest.metricDate,
