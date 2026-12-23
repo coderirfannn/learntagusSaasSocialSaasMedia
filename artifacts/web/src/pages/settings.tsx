@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { useGetWorkspace, getGetWorkspaceQueryKey, useUpdateBrandProfile, useListBrandTemplates, getListBrandTemplatesQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 import { InstagramSection } from "@/components/instagram-section";
+import { YouTubeSection } from "@/components/youtube-section";
 import { PageHeader, Panel, StatusPill, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
 import { useToast } from "@/hooks/use-toast";
 import { apiErrorMessage, formatLabel, fmtIst, pad2 } from "@/lib/format";
@@ -351,6 +352,8 @@ export default function SettingsPage() {
         </div>
 
         <InstagramSection />
+
+        <YouTubeSection />
 
         <Panel title="Brand templates" eyebrow="Directory" testId="panel-templates">
           {templates.isLoading ? <div className="grid md:grid-cols-2 gap-3">{[0, 1].map((i) => <Bone key={i} className="h-20" />)}</div>

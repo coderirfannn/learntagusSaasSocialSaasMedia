@@ -26,6 +26,7 @@ import {
 import { createSignedAssetUrl } from "@workspace/media-renderer/storage";
 import {
   decryptSecretToken,
+  encryptSecretToken,
   createSingleImageContainer,
   createCarouselItemContainer,
   createCarouselParentContainer,
@@ -36,6 +37,11 @@ import {
   listRecentAccountMedia,
   MetaGraphPublishError,
 } from "@workspace/instagram-adapter";
+import {
+  getYouTubeOAuthReadiness,
+  refreshYouTubeAccessToken,
+  uploadYouTubeShort,
+} from "./youtube-adapter";
 
 const SIGNED_URL_TTL_SECONDS = 1800; // 30 minutes
 const CONTAINER_POLL_INTERVAL_MS = 3000;
@@ -50,6 +56,7 @@ export interface PublishingJobSummaryDto {
   targetDate: string | null;
   socialAccountId: string;
   socialAccountUsername: string;
+  platform: string;
   approvedVersionId: string;
   versionNumber: number;
   approvedContentHash: string;
@@ -200,6 +207,7 @@ export async function listPublishingJobs(
       targetDate: post?.targetDate ?? null,
       socialAccountId: job.socialAccountId,
       socialAccountUsername: acc?.username ?? "unknown",
+      platform: acc?.platform ?? "instagram",
       approvedVersionId: job.approvedVersionId,
       versionNumber: ver?.versionNumber ?? 1,
       approvedContentHash: job.approvedContentHash,
@@ -280,6 +288,7 @@ export async function getPublishingJobDetail(
     targetDate: post?.targetDate ?? null,
     socialAccountId: job.socialAccountId,
     socialAccountUsername: acc?.username ?? "unknown",
+    platform: acc?.platform ?? "instagram",
     approvedVersionId: job.approvedVersionId,
     versionNumber: ver?.versionNumber ?? 1,
     approvedContentHash: job.approvedContentHash,
@@ -320,6 +329,7 @@ export async function scheduleApprovedPost(params: {
   contentPostId: string;
   socialAccountId: string;
   scheduledForIso: string;
+  allowAlreadyScheduled?: boolean;
 }): Promise<PublishingJobSummaryDto> {
   const scheduledFor = new Date(params.scheduledForIso);
   if (Number.isNaN(scheduledFor.getTime())) {
@@ -340,7 +350,10 @@ export async function scheduleApprovedPost(params: {
   if (!post) {
     throw new Error("Content post not found in this workspace.");
   }
-  if (post.status !== "approved" || !post.approvedVersionId) {
+  const statusOk =
+    post.status === "approved" ||
+    (params.allowAlreadyScheduled && post.status === "scheduled");
+  if (!statusOk || !post.approvedVersionId) {
     throw new Error(
       "Only human-approved posts can be scheduled for publishing. Approve the exact version in Approval Center first.",
     );
@@ -380,8 +393,11 @@ export async function scheduleApprovedPost(params: {
     account.connectionStatus !== "expiring_soon"
   ) {
     throw new Error(
-      `Instagram account @${account.username} is ${account.connectionStatus}. Reconnect in Settings first.`,
+      `Account @${account.username} is ${account.connectionStatus}. Reconnect in Settings first.`,
     );
+  }
+  if (account.platform === "youtube" && post.format !== "reel") {
+    throw new Error("Only Reel posts can be published to YouTube Shorts.");
   }
 
   // Ensure rendered media exists for the exact approved version
@@ -781,6 +797,149 @@ export async function executePublishingJob(
       : post!.format === "carousel"
         ? "CAROUSEL_ALBUM"
         : "IMAGE";
+
+  if (account.platform === "youtube") {
+    const ytStart = new Date();
+    try {
+      if (post!.format !== "reel") {
+        throw new Error("Only Reel posts can be published to YouTube Shorts.");
+      }
+      const videoAsset = signedAssets.find((a) => a.role === "primary_video");
+      if (!videoAsset) {
+        throw new Error("Missing rendered MP4 video asset for YouTube Shorts upload.");
+      }
+
+      let ytAccessToken = accessToken;
+      let ytRefreshToken: string | null = null;
+      try {
+        const parsedCred = JSON.parse(accessToken) as {
+          accessToken?: string;
+          refreshToken?: string | null;
+        };
+        if (parsedCred.accessToken) ytAccessToken = parsedCred.accessToken;
+        if (parsedCred.refreshToken) ytRefreshToken = parsedCred.refreshToken;
+      } catch {
+        // plain token fallback
+      }
+
+      if (ytRefreshToken) {
+        const readiness = getYouTubeOAuthReadiness();
+        if (readiness.configured) {
+          const refreshed = await refreshYouTubeAccessToken({
+            refreshToken: ytRefreshToken,
+            clientId: readiness.clientId,
+            clientSecret: readiness.clientSecret,
+          });
+          ytAccessToken = refreshed.accessToken;
+          const updatedEnc = encryptSecretToken(
+            JSON.stringify({ accessToken: ytAccessToken, refreshToken: ytRefreshToken }),
+          );
+          await db
+            .update(socialCredentialsTable)
+            .set({
+              accessTokenCiphertext: updatedEnc.ciphertext,
+              accessTokenIv: updatedEnc.iv,
+              accessTokenAuthTag: updatedEnc.authTag,
+              expiresAt: new Date(Date.now() + refreshed.expiresInSeconds * 1000),
+              rotatedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(socialCredentialsTable.id, cred.id));
+        }
+      }
+
+      const vidRes = await fetch(videoAsset.signedUrl, { signal: AbortSignal.timeout(60_000) });
+      if (!vidRes.ok) {
+        throw new Error(`Failed to download rendered MP4 (${vidRes.status})`);
+      }
+      const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
+
+      const uploaded = await uploadYouTubeShort({
+        accessToken: ytAccessToken,
+        videoBuffer,
+        title: version!.title,
+        description: fullCaption,
+        tags: version!.hashtags,
+      });
+
+      await logAttempt({
+        workspaceId: job.workspaceId,
+        publishingJobId: job.id,
+        attemptNumber,
+        phase: "publish_media",
+        httpStatus: 200,
+        requestSummary: { platform: "youtube", channelId: account.externalAccountId },
+        responseSummary: { videoId: uploaded.videoId, permalink: uploaded.permalink },
+        outcome: "success",
+        startedAt: ytStart,
+      });
+
+      const publishedAt = new Date();
+      await db.insert(publishedMediaTable).values({
+        workspaceId: job.workspaceId,
+        socialAccountId: account.id,
+        publishingJobId: job.id,
+        contentPostId: post!.id,
+        contentVersionId: version!.id,
+        igMediaId: uploaded.videoId,
+        igPermalink: uploaded.permalink,
+        mediaType: "REELS",
+        publishedAt,
+      });
+
+      await db
+        .update(publishingJobsTable)
+        .set({
+          status: "published",
+          igContainerId: uploaded.videoId,
+          lockedAt: null,
+          lockedBy: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(publishingJobsTable.id, job.id));
+
+      await db
+        .update(contentPostsTable)
+        .set({ status: "published", updatedAt: new Date() })
+        .where(eq(contentPostsTable.id, post!.id));
+
+      await db.insert(automationEventsTable).values({
+        workspaceId: job.workspaceId,
+        severity: "info",
+        eventType: "youtube_short_published",
+        entityType: "publishing_job",
+        entityId: job.id,
+        message: `Published YouTube Short "${version!.title}" to @${account.username} (${uploaded.permalink}).`,
+      });
+
+      return { jobId: job.id, finalStatus: "published", igMediaId: uploaded.videoId };
+    } catch (ytErr) {
+      const msg = ytErr instanceof Error ? ytErr.message : "YouTube Shorts upload failed.";
+      await logAttempt({
+        workspaceId: job.workspaceId,
+        publishingJobId: job.id,
+        attemptNumber,
+        phase: "publish_media",
+        httpStatus: 500,
+        requestSummary: { platform: "youtube" },
+        responseSummary: { error: msg },
+        outcome: "retryable_error",
+        startedAt: ytStart,
+      });
+      await db
+        .update(publishingJobsTable)
+        .set({
+          status: "failed",
+          lastErrorCode: "YOUTUBE_UPLOAD_ERROR",
+          lastErrorMessage: msg.slice(0, 500),
+          lockedAt: null,
+          lockedBy: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(publishingJobsTable.id, job.id));
+      return { jobId: job.id, finalStatus: "failed", error: msg };
+    }
+  }
 
   try {
     // Step 5A: Create Meta Container(s) if not already created

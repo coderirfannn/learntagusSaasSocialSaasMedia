@@ -9,6 +9,7 @@ import contentRouter from "./content";
 import mediaRouter from "./media";
 import approvalsRouter from "./approvals";
 import instagramRouter from "./instagram";
+import youtubeRouter from "./youtube";
 import publishingRouter from "./publishing";
 import analyticsRouter from "./analytics";
 
@@ -24,6 +25,7 @@ router.use(contentRouter);
 router.use(mediaRouter);
 router.use(approvalsRouter);
 router.use(instagramRouter);
+router.use(youtubeRouter);
 router.use(publishingRouter);
 router.use(analyticsRouter);
 

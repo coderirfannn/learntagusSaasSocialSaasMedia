@@ -67,7 +67,7 @@ router.post(
         return;
       }
 
-      const job = await scheduleApprovedPost({
+      const primaryJob = await scheduleApprovedPost({
         workspaceId: auth.workspace.id,
         userId: auth.user.id,
         contentPostId: parsed.data.contentPostId,
@@ -75,7 +75,24 @@ router.post(
         scheduledForIso: parsed.data.scheduledFor,
       });
 
-      res.status(201).json(job);
+      const rawCrossId = (req.body as { crossPostAccountId?: unknown } | undefined)?.crossPostAccountId;
+      let crossPostedJob = null;
+      if (
+        typeof rawCrossId === "string" &&
+        rawCrossId.trim() &&
+        rawCrossId.trim() !== parsed.data.socialAccountId
+      ) {
+        crossPostedJob = await scheduleApprovedPost({
+          workspaceId: auth.workspace.id,
+          userId: auth.user.id,
+          contentPostId: parsed.data.contentPostId,
+          socialAccountId: rawCrossId.trim(),
+          scheduledForIso: parsed.data.scheduledFor,
+          allowAlreadyScheduled: true,
+        });
+      }
+
+      res.status(201).json({ ...primaryJob, crossPostedJob });
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Failed to schedule publishing job.";
