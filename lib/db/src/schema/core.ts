@@ -21,6 +21,15 @@ export interface FormatRotationPolicyConfig {
   weeklySchedule: Record<string, "reel" | "carousel" | "single_image">;
 }
 
+export interface StudioDefaultsConfig {
+  templateId?: string;
+  theme?: string;
+  fontFamily?: string;
+  motionMode?: string;
+  audioMode?: string;
+  voiceId?: string;
+}
+
 export interface VisualTokensConfig {
   background: string;
   primaryText: string;
@@ -29,6 +38,7 @@ export interface VisualTokensConfig {
   fontHeading: string;
   fontBody: string;
   logoDataUrl?: string | null;
+  studioDefaults?: StudioDefaultsConfig;
 }
 
 export interface PostingWindowIstConfig {

@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 import {
   useGetContentPostAssets,
   useGetWorkspace,
@@ -32,6 +33,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  Volume2,
+  Square,
+  BookmarkCheck,
 } from "lucide-react";
 
 interface PreviewData {
@@ -67,6 +71,7 @@ export function MediaPreviewPanel({
   previewData,
 }: MediaPreviewPanelProps) {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const ws = useGetWorkspace({ query: { queryKey: getGetWorkspaceQueryKey() } });
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [showLivePreview, setShowLivePreview] = useState(false);
@@ -79,7 +84,63 @@ export function MediaPreviewPanel({
   const [includeLogo, setIncludeLogo] = useState<boolean>(true);
   const [voiceId, setVoiceId] = useState<string>("1qEiC6qsybMkmnNdVMbK");
   const [customVoiceId, setCustomVoiceId] = useState<string>("");
+  const [previewingVoice, setPreviewingVoice] = useState<boolean>(false);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const defaultsAppliedRef = useRef<boolean>(false);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const sd = (ws.data?.brandProfile.visualTokens as { studioDefaults?: Record<string, string> } | undefined)?.studioDefaults;
+    if (sd && !defaultsAppliedRef.current) {
+      defaultsAppliedRef.current = true;
+      if (sd.templateId) setTemplateId(sd.templateId);
+      if (sd.theme) setTheme(sd.theme);
+      if (sd.fontFamily) setFontFamily(sd.fontFamily);
+      if (sd.motionMode === "subtle_zoom" || sd.motionMode === "dynamic_pan" || sd.motionMode === "none") {
+        setMotionMode(sd.motionMode);
+      }
+      if (sd.audioMode === "voiceover_music" || sd.audioMode === "voiceover" || sd.audioMode === "music") {
+        setAudioMode(sd.audioMode);
+      }
+      if (sd.voiceId) setVoiceId(sd.voiceId);
+    }
+  }, [ws.data]);
+
+  const saveDefaults = useMutation({
+    mutationFn: async () => {
+      const effectiveVoice =
+        voiceId === "__custom__" ? customVoiceId.trim() || "1qEiC6qsybMkmnNdVMbK" : voiceId;
+      const res = await fetch("/api/workspace/brand-profile", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studioDefaults: {
+            templateId,
+            theme,
+            fontFamily,
+            motionMode,
+            audioMode,
+            voiceId: effectiveVoice,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Failed to save defaults (${res.status})`);
+      }
+      return res.json();
+    },
+    onSuccess: (profile) => {
+      queryClient.setQueryData(getGetWorkspaceQueryKey(), (old: typeof ws.data) =>
+        old ? { ...old, brandProfile: profile } : old,
+      );
+      toast({ title: "Studio defaults saved", description: "New posts will start with this style." });
+    },
+    onError: (err) => {
+      toast({ title: "Could not save defaults", description: err instanceof Error ? err.message : "Error", variant: "destructive" });
+    },
+  });
 
   const voicesQuery = useQuery({
     queryKey: ["media-voices"],
@@ -87,15 +148,42 @@ export function MediaPreviewPanel({
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const res = await fetch("/api/media/voices", { credentials: "include" });
-      if (!res.ok) return { voices: [] as Array<{ voiceId: string; name: string; accent?: string; gender?: string }> };
+      if (!res.ok) return { voices: [] as Array<{ voiceId: string; name: string; accent?: string; gender?: string; previewUrl?: string | null }> };
       return (await res.json()) as {
-        voices: Array<{ voiceId: string; name: string; accent?: string; gender?: string }>;
+        voices: Array<{ voiceId: string; name: string; accent?: string; gender?: string; previewUrl?: string | null }>;
       };
     },
   });
   const voiceOptions = voicesQuery.data?.voices?.length
     ? voicesQuery.data.voices
-    : [{ voiceId: "1qEiC6qsybMkmnNdVMbK", name: "Indian Tech Mentor (Default)", accent: "indian", gender: "male" }];
+    : [{ voiceId: "1qEiC6qsybMkmnNdVMbK", name: "Indian Tech Mentor (Default)", accent: "indian", gender: "male", previewUrl: null }];
+
+  const toggleVoicePreview = async () => {
+    if (previewingVoice && audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.currentTime = 0;
+      setPreviewingVoice(false);
+      return;
+    }
+    const effectiveVoice =
+      voiceId === "__custom__" ? customVoiceId.trim() : voiceId;
+    if (!effectiveVoice) return;
+    const matched = voiceOptions.find((v) => v.voiceId === effectiveVoice);
+    const src = matched?.previewUrl || `/api/media/voices/${encodeURIComponent(effectiveVoice)}/preview`;
+    try {
+      setPreviewingVoice(true);
+      const audio = new Audio(src);
+      audioElRef.current = audio;
+      audio.onended = () => setPreviewingVoice(false);
+      audio.onerror = () => {
+        setPreviewingVoice(false);
+        toast({ title: "Voice preview unavailable", variant: "destructive" });
+      };
+      await audio.play();
+    } catch {
+      setPreviewingVoice(false);
+    }
+  };
 
   const assetsQuery = useGetContentPostAssets(postId, {
     query: {
@@ -409,7 +497,13 @@ export function MediaPreviewPanel({
                     data-testid="select-voice"
                     disabled={isWorking}
                     value={voiceId}
-                    onChange={(e) => setVoiceId(e.target.value)}
+                    onChange={(e) => {
+                      if (audioElRef.current) {
+                        audioElRef.current.pause();
+                        setPreviewingVoice(false);
+                      }
+                      setVoiceId(e.target.value);
+                    }}
                     className="h-8 max-w-[200px] rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground outline-none"
                   >
                     {voiceOptions.map((v) => (
@@ -430,10 +524,33 @@ export function MediaPreviewPanel({
                       className="h-8 w-36 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none"
                     />
                   )}
+                  <button
+                    type="button"
+                    data-testid="button-preview-voice"
+                    disabled={voiceId === "__custom__" && !customVoiceId.trim()}
+                    onClick={toggleVoicePreview}
+                    title={previewingVoice ? "Stop voice preview" : "Preview voice"}
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    {previewingVoice ? <Square className="h-3 w-3 text-[#E5484D]" /> : <Volume2 className="h-3.5 w-3.5" />}
+                    {previewingVoice ? "Stop" : "Hear"}
+                  </button>
                 </div>
               )}
             </>
           )}
+
+          <button
+            type="button"
+            data-testid="button-save-studio-defaults"
+            disabled={saveDefaults.isPending}
+            onClick={() => saveDefaults.mutate()}
+            title="Save current Template, Theme, Font, Motion, Audio & Voice as workspace defaults"
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50 transition"
+          >
+            <BookmarkCheck className="h-3.5 w-3.5" />
+            {saveDefaults.isPending ? "Saving..." : "Set Default"}
+          </button>
 
           {latestJob && (
             <span

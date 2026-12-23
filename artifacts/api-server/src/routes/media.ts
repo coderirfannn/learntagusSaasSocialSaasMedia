@@ -21,6 +21,7 @@ interface VoiceOptionDto {
   name: string;
   accent?: string;
   gender?: string;
+  previewUrl?: string | null;
 }
 
 const FALLBACK_VOICES: VoiceOptionDto[] = [
@@ -33,6 +34,7 @@ const FALLBACK_VOICES: VoiceOptionDto[] = [
 ];
 
 let cachedVoices: { items: VoiceOptionDto[]; expiresAt: number } | null = null;
+const voiceSampleCache = new Map<string, { buf: Buffer; expiresAt: number }>();
 
 router.get("/media/voices", requireAuth, async (_req, res) => {
   if (cachedVoices && Date.now() < cachedVoices.expiresAt) {
@@ -59,6 +61,7 @@ router.get("/media/voices", requireAuth, async (_req, res) => {
       voices?: Array<{
         voice_id: string;
         name: string;
+        preview_url?: string | null;
         labels?: { accent?: string; gender?: string };
       }>;
     };
@@ -67,6 +70,7 @@ router.get("/media/voices", requireAuth, async (_req, res) => {
       name: v.name,
       accent: v.labels?.accent,
       gender: v.labels?.gender,
+      previewUrl: v.preview_url ?? null,
     }));
 
     const hasIndianDefault = apiVoices.some((v) => v.voiceId === "1qEiC6qsybMkmnNdVMbK");
@@ -78,6 +82,62 @@ router.get("/media/voices", requireAuth, async (_req, res) => {
     res.json({ voices: items });
   } catch {
     res.json({ voices: FALLBACK_VOICES });
+  }
+});
+
+router.get("/media/voices/:voiceId/preview", requireAuth, async (req, res) => {
+  const voiceId = String(req.params["voiceId"] ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(voiceId)) {
+    res.status(400).json({ error: "Invalid voiceId", code: "VALIDATION_ERROR" });
+    return;
+  }
+
+  const cached = voiceSampleCache.get(voiceId);
+  if (cached && Date.now() < cached.expiresAt) {
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(cached.buf);
+    return;
+  }
+
+  const apiKey = process.env["ELEVENLABS_API_KEY"]?.trim();
+  if (!apiKey) {
+    res.status(503).json({ error: "ElevenLabs API key not configured.", code: "NOT_CONFIGURED" });
+    return;
+  }
+
+  try {
+    const r = await fetch(
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
+      {
+        method: "POST",
+        headers: {
+          "xi-api-key": apiKey,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
+        },
+        body: JSON.stringify({
+          text: "Namaste! Here is how your Reel voiceover will sound.",
+          model_id: "eleven_multilingual_v2",
+        }),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!r.ok) {
+      res.status(r.status).json({ error: "Could not generate voice preview.", code: "TTS_ERROR" });
+      return;
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (voiceSampleCache.size >= 30) {
+      const firstKey = voiceSampleCache.keys().next().value;
+      if (firstKey) voiceSampleCache.delete(firstKey);
+    }
+    voiceSampleCache.set(voiceId, { buf, expiresAt: Date.now() + 60 * 60_000 });
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(buf);
+  } catch {
+    res.status(502).json({ error: "Voice preview timed out.", code: "TTS_TIMEOUT" });
   }
 });
 

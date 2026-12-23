@@ -157,20 +157,37 @@ router.patch(
       }
 
       const rawLogo = (req.body as { logoDataUrl?: unknown } | undefined)?.logoDataUrl;
-      if (rawLogo !== undefined) {
-        if (rawLogo !== null) {
-          if (
-            typeof rawLogo !== "string" ||
-            rawLogo.length > 350_000 ||
-            !/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(rawLogo)
-          ) {
-            res.status(400).json({
-              error: "logoDataUrl must be a valid PNG, JPEG, WebP, or SVG base64 data URL under 300KB.",
-              code: "VALIDATION_ERROR",
-            });
-            return;
+      const rawStudioDefaults = (req.body as { studioDefaults?: unknown } | undefined)?.studioDefaults;
+      if (rawLogo !== undefined || rawStudioDefaults !== undefined) {
+        let nextLogo: string | null | undefined;
+        if (rawLogo !== undefined) {
+          if (rawLogo !== null) {
+            if (
+              typeof rawLogo !== "string" ||
+              rawLogo.length > 350_000 ||
+              !/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(rawLogo)
+            ) {
+              res.status(400).json({
+                error: "logoDataUrl must be a valid PNG, JPEG, WebP, or SVG base64 data URL under 300KB.",
+                code: "VALIDATION_ERROR",
+              });
+              return;
+            }
+          }
+          nextLogo = rawLogo;
+        }
+
+        let nextStudioDefaults: Record<string, string> | undefined;
+        if (rawStudioDefaults !== undefined && typeof rawStudioDefaults === "object" && rawStudioDefaults !== null) {
+          const sd = rawStudioDefaults as Record<string, unknown>;
+          nextStudioDefaults = {};
+          for (const k of ["templateId", "theme", "fontFamily", "motionMode", "audioMode", "voiceId"] as const) {
+            if (typeof sd[k] === "string" && sd[k].trim()) {
+              nextStudioDefaults[k] = sd[k].trim().slice(0, 80);
+            }
           }
         }
+
         const [currentProfile] = await db
           .select({ visualTokens: brandProfilesTable.visualTokens })
           .from(brandProfilesTable)
@@ -179,7 +196,8 @@ router.patch(
         if (currentProfile) {
           updates.visualTokens = {
             ...currentProfile.visualTokens,
-            logoDataUrl: rawLogo,
+            ...(nextLogo !== undefined ? { logoDataUrl: nextLogo } : {}),
+            ...(nextStudioDefaults !== undefined ? { studioDefaults: nextStudioDefaults } : {}),
           } as typeof currentProfile.visualTokens;
         }
       }
