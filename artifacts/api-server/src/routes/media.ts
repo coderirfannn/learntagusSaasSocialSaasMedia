@@ -10,7 +10,7 @@ import {
   renderJobsTable,
   type RenderJob,
 } from "@workspace/db";
-import { createSignedAssetUrl } from "@workspace/media-renderer/storage";
+import { createSignedAssetUrls } from "@workspace/media-renderer/storage";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { executeRenderJob } from "../lib/render-service";
 
@@ -406,26 +406,26 @@ router.get("/content/posts/:id/assets", requireAuth, async (req, res) => {
         : Promise.resolve([]),
     ]);
 
-    const assets = await Promise.all(
-      linkedRows.map(async ({ link, asset }) => {
-        const signedUrl = await createSignedAssetUrl(asset.storagePath, 3600);
-        return {
-          id: asset.id,
-          assetType: asset.assetType,
-          role: link.role,
-          sortOrder: link.sortOrder,
-          mimeType: asset.mimeType,
-          fileSizeBytes: asset.fileSizeBytes,
-          width: asset.width ?? null,
-          height: asset.height ?? null,
-          durationMs: asset.durationMs ?? null,
-          sha256Checksum: asset.sha256Checksum,
-          renderStatus: asset.renderStatus,
-          signedUrl,
-          createdAt: asset.createdAt.toISOString(),
-        };
-      }),
+    const signedUrls = await createSignedAssetUrls(
+      linkedRows.map(({ asset }) => asset.storagePath),
+      3600,
     );
+
+    const assets = linkedRows.map(({ link, asset }) => ({
+      id: asset.id,
+      assetType: asset.assetType,
+      role: link.role,
+      sortOrder: link.sortOrder,
+      mimeType: asset.mimeType,
+      fileSizeBytes: asset.fileSizeBytes,
+      width: asset.width ?? null,
+      height: asset.height ?? null,
+      durationMs: asset.durationMs ?? null,
+      sha256Checksum: asset.sha256Checksum,
+      renderStatus: asset.renderStatus,
+      signedUrl: signedUrls.get(asset.storagePath) ?? "",
+      createdAt: asset.createdAt.toISOString(),
+    }));
 
     const latestJob = latestJobRows[0];
     res.json({

@@ -806,6 +806,7 @@ export function MediaPreviewPanel({
                 key={currentSlide.signedUrl}
                 src={currentSlide.signedUrl}
                 alt={`Rendered slide ${safeSlideIdx + 1}`}
+                decoding="async"
                 className="aspect-[4/5] w-full object-contain"
               />
               {slideAssets.length > 1 && (
@@ -896,6 +897,8 @@ export function MediaPreviewPanel({
                         <img
                           src={sl.signedUrl}
                           alt={`Slide ${idx + 1}`}
+                          loading="lazy"
+                          decoding="async"
                           className="aspect-[4/5] w-full object-cover"
                         />
                       </button>

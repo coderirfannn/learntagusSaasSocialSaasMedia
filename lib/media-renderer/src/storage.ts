@@ -3,7 +3,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const MEDIA_BUCKET = "learntagus-media";
 
+let cachedServiceClient: SupabaseClient | null = null;
+
 function getServiceStorageClient(): SupabaseClient {
+  if (cachedServiceClient) return cachedServiceClient;
   const url = process.env["SUPABASE_URL"]?.trim();
   const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim();
   if (!url || !serviceKey) {
@@ -11,9 +14,10 @@ function getServiceStorageClient(): SupabaseClient {
       "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for private media storage.",
     );
   }
-  return createClient(url, serviceKey, {
+  cachedServiceClient = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  return cachedServiceClient;
 }
 
 let bucketVerified = false;
@@ -67,20 +71,72 @@ export async function uploadRenderedFile(params: {
   return { bucket: MEDIA_BUCKET, path: params.storagePath };
 }
 
+const signedUrlCache = new Map<string, { url: string; expiresAtMs: number }>();
+
+/**
+ * Batch-signs private storage paths with an in-memory TTL cache so repeated
+ * studio/approval views don't re-sign every asset over the network.
+ */
+export async function createSignedAssetUrls(
+  storagePaths: string[],
+  expiresInSeconds = 3600,
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const uniquePaths = Array.from(new Set(storagePaths.filter(Boolean)));
+  if (uniquePaths.length === 0) return result;
+
+  const now = Date.now();
+  const uncached: string[] = [];
+  for (const p of uniquePaths) {
+    const cacheKey = `${expiresInSeconds}:${p}`;
+    const hit = signedUrlCache.get(cacheKey);
+    if (hit && hit.expiresAtMs > now) {
+      result.set(p, hit.url);
+    } else {
+      uncached.push(p);
+    }
+  }
+
+  if (uncached.length > 0) {
+    const sb = getServiceStorageClient();
+    const { data, error } = await sb.storage
+      .from(MEDIA_BUCKET)
+      .createSignedUrls(uncached, expiresInSeconds);
+
+    if (error) {
+      throw new Error(
+        `Failed to batch-sign media URLs: ${error.message}`,
+      );
+    }
+
+    const ttlMs = Math.min(900_000, Math.floor((expiresInSeconds * 1000) / 2));
+    const expiresAtMs = now + ttlMs;
+
+    for (const item of data ?? []) {
+      if (item.error || !item.signedUrl || !item.path) {
+        throw new Error(
+          `Failed to sign media URL for ${item.path ?? "unknown"}: ${item.error ?? "unknown error"}`,
+        );
+      }
+      result.set(item.path, item.signedUrl);
+      signedUrlCache.set(`${expiresInSeconds}:${item.path}`, {
+        url: item.signedUrl,
+        expiresAtMs,
+      });
+    }
+  }
+
+  return result;
+}
+
 export async function createSignedAssetUrl(
   storagePath: string,
   expiresInSeconds = 3600,
 ): Promise<string> {
-  await ensurePrivateMediaBucket();
-  const sb = getServiceStorageClient();
-  const { data, error } = await sb.storage
-    .from(MEDIA_BUCKET)
-    .createSignedUrl(storagePath, expiresInSeconds);
-
-  if (error || !data?.signedUrl) {
-    throw new Error(
-      `Failed to sign media URL for ${storagePath}: ${error?.message ?? "unknown error"}`,
-    );
+  const urls = await createSignedAssetUrls([storagePath], expiresInSeconds);
+  const url = urls.get(storagePath);
+  if (!url) {
+    throw new Error(`Failed to sign media URL for ${storagePath}: missing URL`);
   }
-  return data.signedUrl;
+  return url;
 }
