@@ -28,6 +28,10 @@ export const RENDER_TEMPLATE_OPTIONS = [
   { value: "paper_clip", label: "Template: Paper Clip Note" },
   { value: "minimal_serif", label: "Template: Minimalist Quote" },
   { value: "handwritten_accent", label: "Template: Handwritten Accent" },
+  { value: "blueprint_grid", label: "Template: Blueprint Grid" },
+  { value: "split_banner", label: "Template: Bold Split Banner" },
+  { value: "terminal_card", label: "Template: Code Terminal" },
+  { value: "bento_highlight", label: "Template: Bento Highlight" },
 ] as const;
 
 export type RenderTemplateId = (typeof RENDER_TEMPLATE_OPTIONS)[number]["value"];
@@ -411,9 +415,9 @@ function renderAltSlideTemplate(params: {
 </svg>`;
   }
 
-  // minimal_serif — Centered Editorial Quote
-  const centerY = bodyLines.length > 0 ? 450 : 540;
-  return `<?xml version="1.0" encoding="UTF-8"?>
+  if (templateId === "minimal_serif") {
+    const centerY = bodyLines.length > 0 ? 450 : 540;
+    return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
   <rect x="${pad}" y="${pad}" width="${W - pad * 2}" height="${H - pad * 2}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
@@ -427,6 +431,117 @@ function renderAltSlideTemplate(params: {
   ${takeawayText ? `<text x="${W / 2}" y="${H - 250}" text-anchor="middle" font-family="${uiFont}" font-size="25" fill="${PALETTE.muted}">${escapeXml(takeawayText.slice(0, 56))}</text>` : ""}
 
   <text x="${W / 2}" y="${H - 146}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}" letter-spacing="1.5">@${escapeXml(brandName.toUpperCase())}</text>
+</svg>`;
+  }
+
+  if (templateId === "blueprint_grid") {
+    const stepTag = String(slide.slideIndex).padStart(2, "0");
+    const bodyStart = 320 + headlineLines.length * 76 + 24;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <pattern id="bpGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="${PALETTE.border}" stroke-width="1.2" opacity="0.6" />
+    </pattern>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="${H}" fill="url(#bpGrid)" />
+  <rect x="${pad}" y="78" width="84" height="48" rx="8" fill="${accent}" />
+  <text x="${pad + 42}" y="110" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">[${stepTag}]</text>
+  ${renderBrandHeaderText({ x: pad + 104, y: 112, brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, letterSpacing: "1.4", logoSize: 36 })}
+  <text x="${W - pad}" y="112" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(pillar))}</text>
+
+  <text font-family="${uiFont}" font-size="${isCover ? 70 : 58}" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(headlineLines, pad, 310, 76)}
+  </text>
+  ${bodyLines.length > 0 ? `<rect x="${pad}" y="${bodyStart - 24}" width="${W - pad * 2}" height="${bodyLines.length * 48 + 44}" rx="14" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="32" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, pad + 28, bodyStart + 18, 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${bodyStart + bodyLines.length * 48 + 38}" width="${W - pad * 2}" height="${codeH}" rx="14" fill="${PALETTE.subtitleBg}" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="#F8FAFC">${renderMultilineTspan(codeLines, pad + 28, bodyStart + bodyLines.length * 48 + 80, 34)}</text>` : ""}
+
+  <line x1="${pad}" y1="${H - 128}" x2="${W - pad}" y2="${H - 128}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text x="${pad}" y="${H - 74}" font-family="DejaVu Sans Mono" font-size="21" fill="${PALETTE.subtle}">${escapeXml(counter)}  •  ${escapeXml(takeawayText ? takeawayText.slice(0, 38) : brandName)}</text>
+  <text x="${W - pad}" y="${H - 74}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "NEXT →" : "SAVE"}</text>
+</svg>`;
+  }
+
+  if (templateId === "split_banner") {
+    const bannerH = isCover ? 520 : 440;
+    const bodyStart = bannerH + 92;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="${bannerH}" fill="${accent}" />
+  <text x="${pad}" y="96" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF" opacity="0.9">${escapeXml(formatPillarLabel(pillar))}  •  ${escapeXml(counter)}</text>
+  <text font-family="${uiFont}" font-size="${isCover ? 68 : 56}" font-weight="700" fill="#FFFFFF">
+    ${renderMultilineTspan(headlineLines, pad, 198, isCover ? 82 : 70)}
+  </text>
+
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="35" fill="${PALETTE.ink}">${renderMultilineTspan(bodyLines, pad, bodyStart, 52)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${bodyStart + bodyLines.length * 52 + 28}" width="${W - pad * 2}" height="${codeH}" rx="16" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="${PALETTE.ink}">${renderMultilineTspan(codeLines, pad + 28, bodyStart + bodyLines.length * 52 + 70, 34)}</text>` : ""}
+
+  <rect x="${pad}" y="${H - 134}" width="${W - pad * 2}" height="74" rx="14" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="1.5" />
+  ${renderBrandHeaderText({ x: pad + 24, y: H - 88, brandName, logoUrl, fontFamily: uiFont, fontSize: 24, fill: PALETTE.ink, logoSize: 34 })}
+  <text x="${W - pad - 24}" y="${H - 88}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE POST"}</text>
+</svg>`;
+  }
+
+  if (templateId === "terminal_card") {
+    const winX = 64;
+    const winY = 76;
+    const winW = W - 128;
+    const winH = H - 152;
+    const bodyStart = 350 + headlineLines.length * 74 + 28;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  <rect x="${winX}" y="${winY}" width="${winW}" height="${winH}" rx="22" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2.5" />
+  <rect x="${winX}" y="${winY}" width="${winW}" height="64" rx="22" fill="${PALETTE.surface}" />
+  <rect x="${winX}" y="${winY + 42}" width="${winW}" height="22" fill="${PALETTE.surface}" />
+  <circle cx="${winX + 36}" cy="${winY + 32}" r="9" fill="#EF4444" />
+  <circle cx="${winX + 66}" cy="${winY + 32}" r="9" fill="#F59E0B" />
+  <circle cx="${winX + 96}" cy="${winY + 32}" r="9" fill="#10B981" />
+  <text x="${W / 2}" y="${winY + 39}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(brandName.toLowerCase())}.${escapeXml(slide.slideRole)}.md</text>
+  <text x="${winX + winW - 28}" y="${winY + 39}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="19" fill="${accent}">${escapeXml(counter)}</text>
+
+  <text font-family="${uiFont}" font-size="${isCover ? 66 : 56}" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(headlineLines, winX + 44, 290, 74)}
+  </text>
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="33" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, winX + 44, bodyStart, 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${winX + 44}" y="${bodyStart + bodyLines.length * 48 + 24}" width="${winW - 88}" height="${codeH}" rx="12" fill="${PALETTE.subtitleBg}" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="#E2E8F0">${renderMultilineTspan(codeLines, winX + 70, bodyStart + bodyLines.length * 48 + 66, 34)}</text>` : ""}
+
+  ${renderBrandHeaderText({ x: winX + 44, y: winY + winH - 42, brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 21, fill: PALETTE.subtle, logoSize: 32 })}
+  <text x="${winX + winW - 44}" y="${winY + winH - 42}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}</text>
+</svg>`;
+  }
+
+  // bento_highlight
+  const heroH = headlineLines.length * 76 + 150;
+  const bodyBoxY = 176 + heroH + 24;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  ${renderBrandHeaderText({ x: pad, y: 108, brandName, logoUrl, fontFamily: uiFont, fontSize: 26, fill: PALETTE.ink, logoSize: 38 })}
+  <rect x="${W - pad - 140}" y="76" width="140" height="44" rx="22" fill="${accentSoft}" />
+  <text x="${W - pad - 70}" y="105" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${escapeXml(counter)}</text>
+
+  <rect x="${pad}" y="160" width="${W - pad * 2}" height="${heroH}" rx="24" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <rect x="${pad + 32}" y="194" width="${Math.min(460, formatPillarLabel(pillar).length * 14 + 40)}" height="38" rx="19" fill="${accentSoft}" />
+  <text x="${pad + 52}" y="220" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}</text>
+  <text font-family="${uiFont}" font-size="${isCover ? 66 : 56}" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(headlineLines, pad + 32, 294, 74)}
+  </text>
+
+  ${bodyLines.length > 0 ? `<rect x="${pad}" y="${bodyBoxY}" width="${W - pad * 2}" height="${bodyLines.length * 48 + 72}" rx="24" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="33" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, pad + 32, bodyBoxY + 56, 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${bodyBoxY + (bodyLines.length > 0 ? bodyLines.length * 48 + 92 : 0)}" width="${W - pad * 2}" height="${codeH}" rx="20" fill="${PALETTE.subtitleBg}" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="#F8FAFC">${renderMultilineTspan(codeLines, pad + 32, bodyBoxY + (bodyLines.length > 0 ? bodyLines.length * 48 + 134 : 42), 34)}</text>` : ""}
+
+  <rect x="${pad}" y="${H - 134}" width="${W - pad * 2}" height="74" rx="20" fill="${accent}" />
+  <text x="${pad + 32}" y="${H - 88}" font-family="${uiFont}" font-size="24" font-weight="700" fill="#FFFFFF">${escapeXml(takeawayText ? takeawayText.slice(0, 44) : brandName)}</text>
+  <text x="${W - pad - 32}" y="${H - 88}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE"}</text>
 </svg>`;
 }
 
@@ -669,6 +784,70 @@ export function renderReelCoverSvg(params: {
 </svg>`;
   }
 
+  if (templateId === "blueprint_grid") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <pattern id="reelBpGrid" width="54" height="54" patternUnits="userSpaceOnUse">
+      <path d="M 54 0 L 0 0 0 54" fill="none" stroke="${PALETTE.border}" stroke-width="1.3" opacity="0.65" />
+    </pattern>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="${H}" fill="url(#reelBpGrid)" />
+  <rect x="${pad}" y="128" width="94" height="50" rx="8" fill="${PALETTE.red}" />
+  <text x="${pad + 47}" y="161" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">[00]</text>
+  ${renderBrandHeaderText({ x: pad + 114, y: 162, brandName: params.brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, letterSpacing: "1.5", logoSize: 40 })}
+  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad, 520, 96)}</text>
+  <rect x="${pad}" y="1140" width="${W - pad * 2}" height="280" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad + 32, 1218, 50)}</text>
+  <text x="${pad}" y="${H - 210}" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.red}">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S REEL</text>
+</svg>`;
+  }
+
+  if (templateId === "split_banner") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="980" fill="${PALETTE.red}" />
+  <text x="${pad}" y="160" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="#FFFFFF" opacity="0.9">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S</text>
+  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(headlineLines, pad, 360, 96)}</text>
+  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.ink}">${renderMultilineTspan(objectiveLines, pad, 1130, 56)}</text>
+  ${renderBrandHeaderText({ x: pad, y: H - 220, brandName: params.brandName, logoUrl, fontFamily: uiFont, fontSize: 30, fill: PALETTE.ink, logoSize: 44 })}
+</svg>`;
+  }
+
+  if (templateId === "terminal_card") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  <rect x="64" y="120" width="${W - 128}" height="${H - 300}" rx="26" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2.5" />
+  <circle cx="110" cy="166" r="10" fill="#EF4444" />
+  <circle cx="144" cy="166" r="10" fill="#F59E0B" />
+  <circle cx="178" cy="166" r="10" fill="#10B981" />
+  <text x="${W / 2}" y="174" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(params.brandName.toLowerCase())}.reel.mp4</text>
+  <text font-family="${uiFont}" font-size="74" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, 108, 440, 92)}</text>
+  <rect x="108" y="1080" width="${W - 216}" height="290" rx="18" fill="${PALETTE.subtitleBg}" />
+  <text font-family="DejaVu Sans Mono" font-size="30" fill="#E2E8F0">${renderMultilineTspan(objectiveLines, 144, 1158, 46)}</text>
+  ${renderBrandHeaderText({ x: 108, y: H - 240, brandName: params.brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.subtle, logoSize: 38 })}
+</svg>`;
+  }
+
+  if (templateId === "bento_highlight") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  ${renderBrandHeaderText({ x: pad, y: 150, brandName: params.brandName, logoUrl, fontFamily: uiFont, fontSize: 30, fill: PALETTE.ink, logoSize: 44 })}
+  <rect x="${pad}" y="220" width="${W - pad * 2}" height="760" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <rect x="${pad + 36}" y="264" width="${Math.min(480, formatPillarLabel(params.pillar).length * 15 + 44)}" height="46" rx="23" fill="${PALETTE.redSoft}" />
+  <text x="${pad + 58}" y="295" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.red}">${escapeXml(formatPillarLabel(params.pillar))}</text>
+  <text font-family="${uiFont}" font-size="74" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad + 36, 400, 92)}</text>
+  <rect x="${pad}" y="1020" width="${W - pad * 2}" height="320" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad + 36, 1100, 50)}</text>
+  <rect x="${pad}" y="1380" width="${W - pad * 2}" height="96" rx="24" fill="${PALETTE.red}" />
+  <text x="${W / 2}" y="1440" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="26" font-weight="700" fill="#FFFFFF">WATCH ${Math.round(params.durationSec)}S REEL →</text>
+</svg>`;
+  }
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
@@ -741,9 +920,13 @@ export function renderReelSceneSvg(params: {
       : templateId === "paper_clip"
         ? `<rect x="0" y="200" width="${W - 60}" height="${H - 420}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
            <path d="M ${W - 190} 160 v 140 a 32 32 0 0 0 64 0 v -120 a 20 20 0 0 0 -40 0 v 100" fill="none" stroke="${accent}" stroke-width="9" stroke-linecap="round" />`
-        : templateId === "minimal_serif"
-          ? `<rect x="44" y="44" width="${W - 88}" height="${H - 88}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />`
-          : "";
+        : templateId === "minimal_serif" || templateId === "terminal_card"
+          ? `<rect x="44" y="44" width="${W - 88}" height="${H - 88}" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />`
+          : templateId === "blueprint_grid"
+            ? `<defs><pattern id="sceneBpGrid" width="54" height="54" patternUnits="userSpaceOnUse"><path d="M 54 0 L 0 0 0 54" fill="none" stroke="${PALETTE.border}" stroke-width="1.2" opacity="0.55" /></pattern></defs><rect width="${W}" height="${H}" fill="url(#sceneBpGrid)" />`
+            : templateId === "bento_highlight"
+              ? `<rect x="44" y="44" width="${W - 88}" height="${H - 88}" rx="28" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />`
+              : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
