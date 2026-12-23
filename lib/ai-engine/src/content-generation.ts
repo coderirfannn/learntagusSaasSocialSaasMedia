@@ -223,10 +223,10 @@ ${formatSpec}
 
 Return a single JSON object matching this exact schema:
 {
-  "title": "Internal/editorial title (<= 140 chars)",
+  "title": "SEO-friendly, high-CTR title (50-90 chars, front-loaded with primary search keywords; used directly as the YouTube Shorts title)",
   "hook": "Scroll-stopping opening line (25-140 chars)",
-  "caption": "Well-structured Instagram caption with spacing, concrete technical insight, and value (350-1200 chars, no hashtags inside caption)",
-  "hashtags": ["#Learntagus", "#DSA", "... 5-9 total relevant hashtags"],
+  "caption": "SEO-optimized caption for Instagram Search and YouTube Shorts description: start with a keyword-rich hook line, use scannable line breaks, naturally weave in 3-5 searchable topic keywords + concrete technical takeaways, and end with a save/comment/subscribe CTA (350-1200 chars, no hashtags inside caption)",
+  "hashtags": ["5-9 high-intent searchable niche & topic hashtags (e.g. #SystemDesign, #ReactJS, #CodingInterview); also used as YouTube tags"],
   "cta": "Clear educational call to action (e.g., Save this for interview prep and comment which pattern tripped you up)",
   "structuredPayload": {
     "format": "${input.format}",
