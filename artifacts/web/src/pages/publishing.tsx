@@ -174,7 +174,7 @@ export default function PublishingPage() {
               </ul>
             )}
         </aside>
-        {activeId ? <Inspector key={activeId} id={activeId} /> : (
+        {activeId ? <Inspector key={activeId} id={activeId} allJobs={items} /> : (
           <div className="rounded-xl border border-dashed border-border p-12"><EmptyNote icon={<Send className="h-4 w-4" />} title="Nothing selected">Pick a job to inspect its hash lock, Meta containers and attempt log.</EmptyNote></div>
         )}
       </div>
@@ -228,38 +228,79 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
       socialAccountId: string;
       scheduledFor: string;
       crossPostAccountId?: string;
+      publishImmediately?: boolean;
     }) => {
+      const { publishImmediately, ...body } = payload;
       const res = await fetch("/api/publishing/schedule", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error || `Scheduling failed (${res.status})`);
+        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(errBody?.error || `Scheduling failed (${res.status})`);
       }
-      return res.json() as Promise<{ id: string; postTitle: string; scheduledFor: string; approvedContentHash: string; crossPostedJob?: { id: string } | null }>;
+      const created = (await res.json()) as {
+        id: string;
+        postTitle: string;
+        scheduledFor: string;
+        approvedContentHash: string;
+        crossPostedJob?: { id: string } | null;
+      };
+
+      if (publishImmediately) {
+        const idsToRun = [created.id, created.crossPostedJob?.id].filter((x): x is string => Boolean(x));
+        const runResults = await Promise.allSettled(
+          idsToRun.map(async (jobId) => {
+            const r = await fetch(`/api/publishing/jobs/${encodeURIComponent(jobId)}/retry`, {
+              method: "POST",
+              credentials: "include",
+            });
+            if (!r.ok) {
+              const e = (await r.json().catch(() => null)) as { error?: string } | null;
+              throw new Error(e?.error || `Publish failed (${r.status})`);
+            }
+            return r.json();
+          }),
+        );
+        return { ...created, publishImmediately: true, runResults };
+      }
+
+      return { ...created, publishImmediately: false, runResults: [] as PromiseSettledResult<unknown>[] };
     },
     onSuccess: (job) => {
       refresh(job.id);
       setPostId("");
-      toast({
-        title: job.crossPostedJob ? "Slots locked (IG + YT Shorts)" : "Slot locked",
-        description: `${job.postTitle} · ${fmtIst(job.scheduledFor)} IST · sha256 ${job.approvedContentHash.slice(0, 12)}`,
-      });
+      if (job.publishImmediately) {
+        const okCount = job.runResults.filter((r) => r.status === "fulfilled").length;
+        const failCount = job.runResults.length - okCount;
+        toast({
+          title: failCount === 0
+            ? (job.crossPostedJob ? "Published to IG + YT Shorts" : "Published now")
+            : `Published ${okCount}/${job.runResults.length} platform(s)`,
+          description: failCount > 0 ? "Check individual job logs in the queue below." : job.postTitle,
+          variant: failCount > 0 ? "destructive" : "default",
+        });
+      } else {
+        toast({
+          title: job.crossPostedJob ? "Slots locked (IG + YT Shorts)" : "Slot locked",
+          description: `${job.postTitle} · ${fmtIst(job.scheduledFor)} IST · sha256 ${job.approvedContentHash.slice(0, 12)}`,
+        });
+      }
       onScheduled(job.id);
     },
     onError: (e) => toast({ title: "Scheduling failed", description: apiErrorMessage(e), variant: "destructive" }),
   });
 
   const canSubmit = !!effPost && !!primaryAccountId && !!iso && !schedule.isPending;
-  const submit = () =>
+  const submit = (publishImmediately = false) =>
     schedule.mutate({
       contentPostId: effPost,
       socialAccountId: primaryAccountId,
-      scheduledFor: iso,
+      scheduledFor: publishImmediately ? new Date().toISOString() : iso,
       ...(crossPostAccountId ? { crossPostAccountId } : {}),
+      publishImmediately,
     });
 
   const field = "h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-foreground focus:ring-2 focus:ring-foreground/10";
@@ -296,10 +337,16 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
               <label className="block"><span className="text-[11.5px] font-medium text-muted-foreground">Time (IST)</span>
                 <input data-testid="input-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={cn(field, "mt-1 font-mono")} />
               </label>
-              <button data-testid="button-schedule" disabled={!canSubmit} onClick={submit}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-brand-red text-white text-[13px] font-semibold hover:opacity-90 disabled:opacity-50 transition">
-                {schedule.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Schedule
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button data-testid="button-schedule" disabled={!canSubmit} onClick={() => submit(false)}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-foreground bg-background text-foreground text-[13px] font-semibold hover:bg-secondary disabled:opacity-50 transition">
+                  {schedule.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />} Schedule
+                </button>
+                <button data-testid="button-publish-now" disabled={!canSubmit} onClick={() => submit(true)}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-brand-red text-white text-[13px] font-semibold hover:opacity-90 disabled:opacity-50 transition">
+                  {schedule.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Publish Now
+                </button>
+              </div>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-[12.5px]">
@@ -386,7 +433,7 @@ function Row({ label, children, testId }: { label: string; children: ReactNode; 
   );
 }
 
-function Inspector({ id }: { id: string }) {
+function Inspector({ id, allJobs }: { id: string; allJobs: Array<{ id: string; contentPostId: string; versionNumber: number; status: string }> }) {
   const { toast } = useToast();
   const refresh = useRefresh();
   const job = useGetPublishingJob(id, { query: { enabled: !!id, queryKey: getGetPublishingJobQueryKey(id) } });
@@ -396,6 +443,13 @@ function Inspector({ id }: { id: string }) {
   if (job.isLoading) return <div className="space-y-3"><Bone className="h-32" /><Bone className="h-56" /><Bone className="h-48" /></div>;
   if (job.isError || !job.data) return <ErrorBlock message={apiErrorMessage(job.error, "Could not load this job.")} onRetry={() => job.refetch()} />;
   const j = job.data;
+  const siblingJobs = allJobs.filter(
+    (other) =>
+      other.id !== j.id &&
+      other.contentPostId === j.contentPostId &&
+      other.versionNumber === j.versionNumber &&
+      RETRYABLE.includes(other.status),
+  );
   const busy = cancel.isPending || retry.isPending;
   const canCancel = CANCELLABLE.includes(j.status);
   const canRetry = RETRYABLE.includes(j.status);
@@ -404,10 +458,28 @@ function Inspector({ id }: { id: string }) {
     onSuccess: () => { refresh(id); toast({ title: "Schedule cancelled", description: j.postTitle }); },
     onError: (e) => toast({ title: "Cancel failed", description: apiErrorMessage(e), variant: "destructive" }),
   });
-  const doRetry = () => retry.mutate({ id }, {
-    onSuccess: (r) => { refresh(id); toast({ title: "Run requested", description: `Status now ${humanize(r.status)}` }); },
-    onError: (e) => toast({ title: "Run failed", description: apiErrorMessage(e), variant: "destructive" }),
-  });
+  const doRetry = async () => {
+    retry.mutate({ id }, {
+      onSuccess: async (r) => {
+        if (siblingJobs.length > 0 && j.status === "scheduled") {
+          await Promise.allSettled(
+            siblingJobs.map((sib) =>
+              fetch(`/api/publishing/jobs/${encodeURIComponent(sib.id)}/retry`, {
+                method: "POST",
+                credentials: "include",
+              }),
+            ),
+          );
+          refresh(id);
+          toast({ title: "Published on all scheduled platforms", description: `${j.postTitle}` });
+          return;
+        }
+        refresh(id);
+        toast({ title: "Run requested", description: `Status now ${humanize(r.status)}` });
+      },
+      onError: (e) => toast({ title: "Run failed", description: apiErrorMessage(e), variant: "destructive" }),
+    });
+  };
 
   return (
     <div className="space-y-5 fade-up min-w-0">
@@ -426,7 +498,7 @@ function Inspector({ id }: { id: string }) {
         </div>
         {j.igPermalink && (
           <a href={j.igPermalink} target="_blank" rel="noreferrer" data-testid="link-job-permalink" className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-green hover:underline">
-            <ExternalLink className="h-4 w-4" /> Confirmed on Instagram{j.publishedAt ? ` · ${fmtIst(j.publishedAt)} IST` : ""}
+            <ExternalLink className="h-4 w-4" /> Confirmed on {(j as { platform?: string }).platform === "youtube" ? "YouTube" : "Instagram"}{j.publishedAt ? ` · ${fmtIst(j.publishedAt)} IST` : ""}
           </a>
         )}
       </div>
