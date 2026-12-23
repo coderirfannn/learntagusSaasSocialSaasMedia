@@ -502,7 +502,6 @@ function renderAltSlideTemplate(params: {
   <circle cx="${winX + 36}" cy="${winY + 32}" r="9" fill="#EF4444" />
   <circle cx="${winX + 66}" cy="${winY + 32}" r="9" fill="#F59E0B" />
   <circle cx="${winX + 96}" cy="${winY + 32}" r="9" fill="#10B981" />
-  <text x="${W / 2}" y="${winY + 39}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(brandName.toLowerCase())}.${escapeXml(slide.slideRole)}.md</text>
   <text x="${winX + winW - 28}" y="${winY + 39}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="19" fill="${accent}">${escapeXml(counter)}</text>
 
   <text font-family="${uiFont}" font-size="${isCover ? 66 : 56}" font-weight="700" fill="${PALETTE.ink}">
@@ -824,7 +823,6 @@ export function renderReelCoverSvg(params: {
   <circle cx="110" cy="166" r="10" fill="#EF4444" />
   <circle cx="144" cy="166" r="10" fill="#F59E0B" />
   <circle cx="178" cy="166" r="10" fill="#10B981" />
-  <text x="${W / 2}" y="174" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(params.brandName.toLowerCase())}.reel.mp4</text>
   <text font-family="${uiFont}" font-size="74" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, 108, 440, 92)}</text>
   <rect x="108" y="1080" width="${W - 216}" height="290" rx="18" fill="${PALETTE.subtitleBg}" />
   <text font-family="DejaVu Sans Mono" font-size="30" fill="#E2E8F0">${renderMultilineTspan(objectiveLines, 144, 1158, 46)}</text>
@@ -956,7 +954,6 @@ export function renderReelSceneSvg(params: {
   <circle cx="110" cy="148" r="10" fill="#EF4444" />
   <circle cx="144" cy="148" r="10" fill="#F59E0B" />
   <circle cx="178" cy="148" r="10" fill="#10B981" />
-  <text x="${W / 2}" y="156" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(brandName.toLowerCase().replace(/[^a-z0-9]/g, "") || "studio")}.ts</text>
   <text x="${W - 104}" y="156" text-anchor="end" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accent}">${stepBadge}</text>
   <rect x="104" y="182" width="${W - 208}" height="6" rx="3" fill="${PALETTE.border}" />
   <rect x="104" y="182" width="${Math.round(((W - 208) * scene.sceneIndex) / Math.max(1, totalScenes))}" height="6" rx="3" fill="${accent}" />
