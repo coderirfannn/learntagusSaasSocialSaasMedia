@@ -596,13 +596,14 @@ export function renderReelCoverSvg(params: {
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
   ${renderConcentricRings(W - 80, H * 0.52, PALETTE.ink, 0.06)}
-  <rect x="${pad}" y="140" width="${Math.min(540, formatPillarLabel(params.pillar).length * 16 + 56)}" height="54" rx="10" fill="${PALETTE.red}" />
-  <text x="${pad + 26}" y="175" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${escapeXml(formatPillarLabel(params.pillar))}</text>
+  ${renderBrandHeaderText({ x: pad, y: 152, brandName: params.brandName, logoUrl, fontFamily: uiFont, fontSize: 28, fill: PALETTE.ink, letterSpacing: "2", logoSize: 42 })}
+  <rect x="${pad}" y="220" width="${Math.min(540, formatPillarLabel(params.pillar).length * 16 + 56)}" height="54" rx="10" fill="${PALETTE.red}" />
+  <text x="${pad + 26}" y="255" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${escapeXml(formatPillarLabel(params.pillar))}</text>
   <text font-family="${uiFont}" font-size="82" font-weight="700">
     ${renderSplitAccentHeadline(headlineLines, pad, 540, 98, PALETTE.ink, PALETTE.red)}
   </text>
-  <text font-family="${uiFont}" font-size="36" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1240, 52)}</text>
-  <text x="${pad}" y="${H - 140}" font-family="DejaVu Sans Mono" font-size="24" fill="${PALETTE.subtle}">${escapeXml(params.brandName)}  •  ${Math.round(params.durationSec)}s REEL</text>
+  <text font-family="${uiFont}" font-size="36" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1220, 52)}</text>
+  <text x="${pad}" y="${H - 220}" font-family="DejaVu Sans Mono" font-size="24" fill="${PALETTE.subtle}">${escapeXml(params.brandName)}  •  ${Math.round(params.durationSec)}s REEL</text>
 </svg>`;
   }
 
@@ -611,7 +612,7 @@ export function renderReelCoverSvg(params: {
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
   ${renderConcentricRings(W - 100, H - 360, PALETTE.ink, 0.05)}
-  <text x="${pad}" y="150" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(params.brandName.toUpperCase())} / REEL</text>
+  ${renderBrandHeaderText({ x: pad, y: 150, brandName: `${params.brandName.toUpperCase()} / REEL`, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, logoSize: 40 })}
   <path d="M ${W - pad - 80} 420 L ${W - pad} 420 L ${W - pad} 500 M ${W - pad} 420 L ${W - pad - 90} 510" fill="none" stroke="${PALETTE.red}" stroke-width="16" stroke-linecap="round" />
   <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad, 620, 94)}</text>
   <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1180, 50)}</text>
@@ -624,7 +625,7 @@ export function renderReelCoverSvg(params: {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
-  <text x="${pad}" y="150" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(params.brandName.toUpperCase())}</text>
+  ${renderBrandHeaderText({ x: pad, y: 150, brandName: params.brandName.toUpperCase(), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, logoSize: 40 })}
   <rect x="0" y="280" width="${W - 80}" height="${H - 560}" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
   <path d="M ${W - 220} 240 v 160 a 36 36 0 0 0 72 0 v -140 a 24 24 0 0 0 -48 0 v 120" fill="none" stroke="${PALETTE.red}" stroke-width="10" stroke-linecap="round" />
   <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad, 460, 94)}</text>
@@ -655,10 +656,12 @@ export function renderReelCoverSvg(params: {
   }
 
   if (templateId === "minimal_serif") {
+    const cleanLogo = typeof logoUrl === "string" && logoUrl.startsWith("data:image/") ? logoUrl : null;
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
   <rect x="${pad}" y="${pad}" width="${W - pad * 2}" height="${H - pad * 2}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  ${cleanLogo ? `<image href="${escapeXml(cleanLogo)}" x="${W / 2 - 26}" y="140" width="52" height="52" preserveAspectRatio="xMidYMid meet" />` : ""}
   <text x="${W / 2}" y="260" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S REEL</text>
   <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle">${renderCenteredMultilineTspan(headlineLines, W / 2, 660, 96)}</text>
   <text font-family="${uiFont}" font-size="34" font-style="italic" fill="${PALETTE.red}" text-anchor="middle">${renderCenteredMultilineTspan(objectiveLines, W / 2, 1260, 50)}</text>
@@ -727,10 +730,10 @@ export function renderReelSceneSvg(params: {
 
   const progressWidth = Math.round(((W - pad * 2) * scene.sceneIndex) / Math.max(1, totalScenes));
   const heroText = scene.onScreenText?.trim() || scene.subtitleText;
-  const heroLines = wrapText(heroText, 20, 4);
-  const narrationLines = wrapText(scene.narrationText, 36, 6);
-  const subtitleLines = wrapText(scene.subtitleText, 36, 3);
-  const cueLines = scene.visualCue ? wrapText(scene.visualCue, 42, 3) : [];
+  const heroLines = wrapText(heroText, 19, 4);
+  const narrationLines = wrapText(scene.narrationText, 30, 4);
+  const subtitleLines = wrapText(scene.subtitleText, 32, 3);
+  const safeCardWidth = W - pad - 128; // Leave right safe-zone margin for IG/YT action buttons
 
   const decoBg =
     templateId === "radar_badge" || templateId === "learner_notes"
@@ -761,39 +764,27 @@ export function renderReelSceneSvg(params: {
   <text x="${pad + 22}" y="250" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}</text>
 
   <!-- On-Screen Hero Key Point -->
-  <text font-family="${uiFont}" font-size="68" font-weight="700" fill="${PALETTE.ink}">
-    ${renderMultilineTspan(heroLines, pad, 390, 84)}
+  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(heroLines, pad, 400, 88)}
   </text>
 
-  <!-- Educational Explanation Card -->
-  <rect x="${pad}" y="790" width="${W - pad * 2}" height="430" rx="20" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-  <rect x="${pad}" y="790" width="10" height="430" rx="5" fill="${accent}" />
-  <text x="${pad + 38}" y="848" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${PALETTE.subtle}">EXPLANATION</text>
-  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.ink}">
-    ${renderMultilineTspan(narrationLines, pad + 38, 908, 48)}
+  <!-- Clean Key Point Card (IG/YT Right Safe-Zone Aware) -->
+  <rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <rect x="${pad}" y="820" width="10" height="410" rx="5" fill="${accent}" />
+  <text x="${pad + 38}" y="882" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${isFinal ? "FINAL TAKEAWAY" : "KEY POINT"}</text>
+  <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(narrationLines, pad + 38, 952, 56)}
   </text>
 
-  ${
-    cueLines.length > 0
-      ? `<text x="${pad}" y="1288" font-family="DejaVu Sans Mono" font-size="20" fill="${PALETTE.subtle}">VISUAL FOCUS</text>
-  <text font-family="${uiFont}" font-size="26" fill="${PALETTE.muted}">
-    ${renderMultilineTspan(cueLines, pad, 1330, 38)}
-  </text>`
-      : ""
-  }
-
-  <!-- High-Contrast Timed Subtitle Bar (Instagram Safe Zone) -->
-  <rect x="${pad}" y="1480" width="${W - pad * 2}" height="210" rx="18" fill="${PALETTE.subtitleBg}" />
+  <!-- High-Contrast Timed Subtitle Bar (IG Reels & YT Shorts Safe Zone: y=1350..1560) -->
+  <rect x="${pad}" y="1350" width="${safeCardWidth}" height="210" rx="20" fill="${PALETTE.subtitleBg}" />
   <text font-family="${uiFont}" font-size="34" font-weight="600" fill="#FFFFFF" text-anchor="middle">
     ${subtitleLines
       .map(
         (line, idx) =>
-          `<tspan x="${W / 2}" y="${1552 + idx * 48}">${escapeXml(line)}</tspan>`,
+          `<tspan x="${pad + safeCardWidth / 2}" y="${1424 + idx * 48}">${escapeXml(line)}</tspan>`,
       )
       .join("")}
   </text>
-
-  <!-- Footer -->
-  <text x="${W / 2}" y="${H - 120}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" fill="${PALETTE.subtle}">${escapeXml(brandName)}</text>
 </svg>`;
 }
