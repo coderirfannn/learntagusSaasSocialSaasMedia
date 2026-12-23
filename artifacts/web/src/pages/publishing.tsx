@@ -199,27 +199,27 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
   });
   const initialSlot = useMemo(() => defaultIstSlot(), []);
   const [postId, setPostId] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [crossPostYt, setCrossPostYt] = useState(true);
+  const [publishIg, setPublishIg] = useState(true);
+  const [publishYt, setPublishYt] = useState(true);
+  const [igAccountId, setIgAccountId] = useState("");
   const [ytAccountId, setYtAccountId] = useState("");
   const [date, setDate] = useState(initialSlot.date);
   const [time, setTime] = useState(initialSlot.time);
 
   const igAccounts = (ig.data?.accounts ?? []).filter((a) => a.connectionStatus === "connected" || a.connectionStatus === "expiring_soon");
   const ytAccounts = (yt.data?.accounts ?? []).filter((a) => a.connectionStatus === "connected" || a.connectionStatus === "expiring_soon");
-  const allAccounts = [
-    ...igAccounts.map((a) => ({ ...a, platform: "instagram" as const })),
-    ...ytAccounts.map((a) => ({ ...a, platform: "youtube" as const })),
-  ];
+  const hasAnyAccount = igAccounts.length > 0 || ytAccounts.length > 0;
   const posts = approved.data ?? [];
   const effPost = postId || posts[0]?.post.id || "";
   const selectedPostObj = posts.find((p) => p.post.id === effPost);
   const isReelPost = selectedPostObj?.post.format === "reel";
-  const effAcct = accountId || allAccounts[0]?.id || "";
-  const selectedPrimary = allAccounts.find((a) => a.id === effAcct);
-  const effYtCrossId = ytAccountId || ytAccounts[0]?.id || "";
-  const showCrossPostOption =
-    isReelPost && selectedPrimary?.platform === "instagram" && ytAccounts.length > 0;
+
+  const effIgId = igAccountId || igAccounts[0]?.id || "";
+  const effYtId = ytAccountId || ytAccounts[0]?.id || "";
+  const useIg = publishIg && igAccounts.length > 0 && !!effIgId;
+  const useYt = publishYt && ytAccounts.length > 0 && !!effYtId && (isReelPost || !selectedPostObj);
+  const primaryAccountId = useIg ? effIgId : useYt ? effYtId : "";
+  const crossPostAccountId = useIg && useYt ? effYtId : undefined;
   const iso = date && time ? `${date}T${time}:00+05:30` : "";
 
   const schedule = useMutation({
@@ -253,13 +253,13 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
     onError: (e) => toast({ title: "Scheduling failed", description: apiErrorMessage(e), variant: "destructive" }),
   });
 
-  const canSubmit = !!effPost && !!effAcct && !!iso && !schedule.isPending;
+  const canSubmit = !!effPost && !!primaryAccountId && !!iso && !schedule.isPending;
   const submit = () =>
     schedule.mutate({
       contentPostId: effPost,
-      socialAccountId: effAcct,
+      socialAccountId: primaryAccountId,
       scheduledFor: iso,
-      ...(showCrossPostOption && crossPostYt && effYtCrossId ? { crossPostAccountId: effYtCrossId } : {}),
+      ...(crossPostAccountId ? { crossPostAccountId } : {}),
     });
 
   const field = "h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-foreground focus:ring-2 focus:ring-foreground/10";
@@ -270,9 +270,9 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
         <div className="eyebrow flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5" /> Schedule approved post</div>
         <span className="font-mono text-[10.5px] text-muted-foreground">Asia/Kolkata · UTC+05:30</span>
       </div>
-      {ig.isLoading || approved.isLoading ? <div className="grid md:grid-cols-4 gap-3"><Bone className="h-10" /><Bone className="h-10" /><Bone className="h-10" /><Bone className="h-10" /></div>
+      {ig.isLoading || yt.isLoading || approved.isLoading ? <div className="grid md:grid-cols-4 gap-3"><Bone className="h-10" /><Bone className="h-10" /><Bone className="h-10" /><Bone className="h-10" /></div>
         : ig.isError ? <ErrorBlock message={apiErrorMessage(ig.error, "Could not check connected accounts.")} onRetry={() => ig.refetch()} />
-        : !allAccounts.length ? (
+        : !hasAnyAccount ? (
           <div className="flex items-start gap-3 rounded-lg border border-brand-amber/30 bg-brand-amber/8 px-4 py-3" data-testid="notice-no-account">
             <Link2Off className="h-4 w-4 text-brand-amber mt-0.5 shrink-0" />
             <div className="flex-1 text-[13px]">
@@ -283,20 +283,11 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
           </div>
         ) : (
           <>
-            <div className="grid md:grid-cols-[1.6fr_1fr_150px_110px_auto] gap-3 items-end">
+            <div className="grid md:grid-cols-[1.8fr_150px_110px_auto] gap-3 items-end">
               <label className="block min-w-0"><span className="text-[11.5px] font-medium text-muted-foreground">Approved post</span>
                 <select data-testid="select-post" value={effPost} onChange={(e) => setPostId(e.target.value)} className={cn(field, "mt-1")} disabled={!posts.length}>
                   {!posts.length && <option value="">No approved posts</option>}
                   {posts.map((it) => <option key={it.post.id} value={it.post.id}>{(it.post.title || it.post.topicTitle || "Untitled")} · {formatLabel(it.post.format)} · v{it.post.currentVersionNumber ?? it.post.versionCount}</option>)}
-                </select>
-              </label>
-              <label className="block"><span className="text-[11.5px] font-medium text-muted-foreground">Destination account</span>
-                <select data-testid="select-account" value={effAcct} onChange={(e) => setAccountId(e.target.value)} className={cn(field, "mt-1")}>
-                  {allAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.platform === "youtube" ? "YT Shorts: " : "IG: "}@{a.username}{a.connectionStatus === "expiring_soon" ? " (token expiring)" : ""}
-                    </option>
-                  ))}
                 </select>
               </label>
               <label className="block"><span className="text-[11.5px] font-medium text-muted-foreground">Date (IST)</span>
@@ -310,32 +301,71 @@ function Composer({ onScheduled }: { onScheduled: (id: string) => void }) {
                 {schedule.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Schedule
               </button>
             </div>
-            {showCrossPostOption && (
-              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px]">
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    data-testid="checkbox-crosspost-youtube"
-                    checked={crossPostYt}
-                    onChange={(e) => setCrossPostYt(e.target.checked)}
-                    className="h-4 w-4 accent-foreground"
-                  />
-                  Also cross-post to YouTube Shorts
-                </label>
-                {crossPostYt && ytAccounts.length > 1 && (
+
+            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-[12.5px]">
+              <span className="text-[11.5px] font-medium text-muted-foreground mr-1">Upload to:</span>
+
+              <label className={cn("inline-flex items-center gap-2 font-medium", igAccounts.length ? "cursor-pointer" : "opacity-50 cursor-not-allowed")}>
+                <input
+                  type="checkbox"
+                  data-testid="checkbox-publish-instagram"
+                  checked={useIg}
+                  disabled={!igAccounts.length}
+                  onChange={(e) => setPublishIg(e.target.checked)}
+                  className="h-4 w-4 accent-foreground"
+                />
+                <span>Instagram</span>
+                {igAccounts.length > 1 ? (
                   <select
-                    value={effYtCrossId}
+                    value={effIgId}
+                    onChange={(e) => setIgAccountId(e.target.value)}
+                    disabled={!useIg}
+                    className="h-7 rounded border border-input bg-background px-2 text-[12px]"
+                  >
+                    {igAccounts.map((a) => <option key={a.id} value={a.id}>@{a.username}</option>)}
+                  </select>
+                ) : igAccounts.length === 1 ? (
+                  <span className="font-mono text-[11px] text-muted-foreground">(@{igAccounts[0]!.username})</span>
+                ) : (
+                  <span className="text-[11px] text-muted-foreground">(not connected)</span>
+                )}
+              </label>
+
+              <span className="text-border">|</span>
+
+              <label className={cn("inline-flex items-center gap-2 font-medium", ytAccounts.length && (isReelPost || !selectedPostObj) ? "cursor-pointer" : "opacity-50 cursor-not-allowed")}>
+                <input
+                  type="checkbox"
+                  data-testid="checkbox-publish-youtube"
+                  checked={useYt}
+                  disabled={!ytAccounts.length || (!!selectedPostObj && !isReelPost)}
+                  onChange={(e) => setPublishYt(e.target.checked)}
+                  className="h-4 w-4 accent-foreground"
+                />
+                <span>YouTube Shorts</span>
+                {ytAccounts.length > 1 ? (
+                  <select
+                    value={effYtId}
                     onChange={(e) => setYtAccountId(e.target.value)}
+                    disabled={!useYt}
                     className="h-7 rounded border border-input bg-background px-2 text-[12px]"
                   >
                     {ytAccounts.map((y) => <option key={y.id} value={y.id}>@{y.username}</option>)}
                   </select>
+                ) : ytAccounts.length === 1 ? (
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    (@{ytAccounts[0]!.username}{selectedPostObj && !isReelPost ? " · Reels only" : ""})
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-muted-foreground">(not connected)</span>
                 )}
-                {crossPostYt && ytAccounts.length === 1 && (
-                  <span className="font-mono text-[11.5px] text-muted-foreground">(@{ytAccounts[0]!.username})</span>
-                )}
-              </div>
-            )}
+              </label>
+
+              {!useIg && !useYt && (
+                <span className="text-[11.5px] text-brand-amber ml-auto">Select at least one platform to schedule.</span>
+              )}
+            </div>
+
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10.5px] text-muted-foreground">
               <span data-testid="text-iso-preview">scheduledFor {iso || "--"}</span>
               {!posts.length && <span className="text-brand-amber">Approve a version in the Approval Center first.</span>}
