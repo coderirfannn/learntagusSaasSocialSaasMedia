@@ -1020,22 +1020,90 @@ export function renderReelSceneSvg(params: {
 </svg>`;
   }
 
-  const decoBg =
-    templateId === "radar_badge" || templateId === "learner_notes"
-      ? renderConcentricRings(W - 90, H * 0.45, PALETTE.ink, 0.05)
-      : templateId === "paper_clip"
-        ? `<rect x="0" y="200" width="${W - 60}" height="${H - 420}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-           <path d="M ${W - 190} 160 v 140 a 32 32 0 0 0 64 0 v -120 a 20 20 0 0 0 -40 0 v 100" fill="none" stroke="${accent}" stroke-width="9" stroke-linecap="round" />`
-        : templateId === "minimal_serif"
-          ? `<rect x="44" y="44" width="${W - 88}" height="${H - 88}" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />`
-          : templateId === "blueprint_grid"
-            ? `<defs><pattern id="sceneBpGrid" width="54" height="54" patternUnits="userSpaceOnUse"><path d="M 54 0 L 0 0 0 54" fill="none" stroke="${PALETTE.border}" stroke-width="1.2" opacity="0.55" /></pattern></defs><rect width="${W}" height="${H}" fill="url(#sceneBpGrid)" />`
-            : "";
+  if (templateId === "radar_badge") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  ${renderConcentricRings(W - 80, H * 0.5, PALETTE.ink, 0.06)}
+  ${renderBrandHeaderText({ x: pad, y: 132, brandName, logoUrl, fontFamily: uiFont, fontSize: 28, fill: PALETTE.ink, letterSpacing: "2", logoSize: 42 })}
+  <text x="${W - pad}" y="132" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${stepBadge}</text>
+  <rect x="${pad}" y="200" width="${Math.min(540, formatPillarLabel(pillar).length * 16 + 56)}" height="54" rx="10" fill="${accent}" />
+  <text x="${pad + 26}" y="235" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${escapeXml(formatPillarLabel(pillar))}</text>
+  <text font-family="${uiFont}" font-size="74" font-weight="700">
+    ${renderSplitAccentHeadline(heroLines, pad, 410, 92, PALETTE.ink, accent)}
+  </text>
+  <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.muted}">
+    ${renderMultilineTspan(narrationLines, pad, 900, 56)}
+  </text>
+  ${subtitleBlock}
+</svg>`;
+  }
+
+  if (templateId === "learner_notes") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  ${renderConcentricRings(W - 100, H - 360, PALETTE.ink, 0.05)}
+  ${renderBrandHeaderText({ x: pad, y: 136, brandName: `${brandName.toUpperCase()} / NOTES`, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, logoSize: 38 })}
+  <text x="${W - pad}" y="136" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}">${stepBadge}</text>
+  <path d="M ${W - pad - 72} 250 L ${W - pad} 250 L ${W - pad} 322 M ${W - pad} 250 L ${W - pad - 80} 330" fill="none" stroke="${accent}" stroke-width="14" stroke-linecap="round" />
+  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 420, 88)}</text>
+  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 880, 56)}</text>
+  ${subtitleBlock}
+</svg>`;
+  }
+
+  if (templateId === "paper_clip") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
+  ${renderBrandHeaderText({ x: pad, y: 136, brandName: brandName.toUpperCase(), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, logoSize: 38 })}
+  <text x="${W - pad}" y="136" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${stepBadge}</text>
+  <rect x="0" y="220" width="${W - 72}" height="${H - 460}" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <path d="M ${W - 210} 180 v 150 a 34 34 0 0 0 68 0 v -130 a 22 22 0 0 0 -44 0 v 110" fill="none" stroke="${accent}" stroke-width="10" stroke-linecap="round" />
+  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 390, 88)}</text>
+  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 860, 56)}</text>
+  ${subtitleBlock}
+</svg>`;
+  }
+
+  if (templateId === "minimal_serif") {
+    const cleanLogo = typeof logoUrl === "string" && logoUrl.startsWith("data:image/") ? logoUrl : null;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect x="${pad}" y="${pad}" width="${W - pad * 2}" height="${H - pad * 2}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  ${cleanLogo ? `<image href="${escapeXml(cleanLogo)}" x="${W / 2 - 24}" y="136" width="48" height="48" preserveAspectRatio="xMidYMid meet" />` : ""}
+  <text x="${W / 2}" y="236" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(pillar))}  •  ${stepBadge}</text>
+  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle">${renderCenteredMultilineTspan(heroLines, W / 2, 430, 88)}</text>
+  <text font-family="${uiFont}" font-size="36" font-style="italic" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(narrationLines, W / 2, 900, 54)}</text>
+  ${subtitleBlock}
+</svg>`;
+  }
+
+  if (templateId === "blueprint_grid") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <pattern id="sceneBpGrid" width="54" height="54" patternUnits="userSpaceOnUse">
+      <path d="M 54 0 L 0 0 0 54" fill="none" stroke="${PALETTE.border}" stroke-width="1.2" opacity="0.6" />
+    </pattern>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="${H}" fill="url(#sceneBpGrid)" />
+  <rect x="${pad}" y="114" width="94" height="48" rx="8" fill="${accent}" />
+  <text x="${pad + 47}" y="146" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">[${String(scene.sceneIndex).padStart(2, "0")}]</text>
+  ${renderBrandHeaderText({ x: pad + 114, y: 147, brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, letterSpacing: "1.5", logoSize: 38 })}
+  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 390, 88)}</text>
+  <rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.ink}">${renderMultilineTspan(narrationLines, pad + 34, 910, 56)}</text>
+  ${subtitleBlock}
+</svg>`;
+  }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
-  ${decoBg}
   <rect x="0" y="0" width="${W}" height="14" fill="${accent}" />
 
   <!-- Top Brand & Progress -->
