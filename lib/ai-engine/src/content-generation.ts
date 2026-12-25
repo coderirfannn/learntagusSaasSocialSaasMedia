@@ -178,10 +178,12 @@ export class ContentGenerationService {
 
     const formatSpec =
       input.format === "reel"
-        ? `FORMAT: Instagram Reel (1080x1920 vertical video).
+        ? `FORMAT: Instagram Reel & YouTube Short (1080x1920 vertical video).
 - Produce EXACTLY 6 scenes (must be 5-7 scenes).
-- Total duration across all scenes MUST be between 32000 and 38000 milliseconds (32-38 seconds, strictly within 30-40s).
-- Each scene needs: sceneIndex (1..N), startMs (cumulative), durationMs (4500-7500ms), narrationText (spoken voiceover, crisp & clear), subtitleText (tight on-screen captions, <= 120 chars), onScreenText (bold key phrase or complexity badge), visualCue (diagram/code/highlight cue for Remotion template).
+- Total duration across all scenes MUST be between 30000 and 36000 milliseconds (30-36 seconds, fast-paced for high retention).
+- Scene 1 MUST be a fast 3000-4500ms pattern-interrupt hook (<= 12 spoken words, immediate curiosity or common mistake) so viewers do not swipe away in the first 2 seconds.
+- Scenes 2-6: 4500-6500ms each, tight and punchy with zero filler.
+- Each scene needs: sceneIndex (1..N), startMs (cumulative), durationMs (3000-6500ms), narrationText (spoken voiceover, crisp & conversational), subtitleText (tight on-screen captions, <= 100 chars), onScreenText (bold 3-5 word visual hook), visualCue (diagram/code/highlight cue).
 - "slides" MUST be an empty array [].`
         : input.format === "carousel"
           ? `FORMAT: Instagram Educational Carousel (1080x1350).
@@ -223,7 +225,7 @@ ${formatSpec}
 
 Return a single JSON object matching this exact schema:
 {
-  "title": "SEO-friendly, high-CTR title (50-90 chars, front-loaded with primary search keywords; used directly as the YouTube Shorts title)",
+  "title": "${input.format === "reel" ? "Punchy, curiosity-driven SEO title (35-52 chars so it never truncates on YouTube Shorts mobile feed; front-load primary keyword)" : "SEO-friendly, high-CTR title (45-80 chars, front-loaded with primary search keywords)"}",
   "hook": "Scroll-stopping opening line (25-140 chars)",
   "caption": "SEO-optimized caption for Instagram Search and YouTube Shorts description: start with a keyword-rich hook line, use scannable line breaks, naturally weave in 3-5 searchable topic keywords + concrete technical takeaways, and end with a save/comment/subscribe CTA (350-1200 chars, no hashtags inside caption)",
   "hashtags": ["5-9 high-intent searchable niche & topic hashtags (e.g. #SystemDesign, #ReactJS, #CodingInterview); also used as YouTube tags"],
