@@ -96,8 +96,12 @@ function resolveBundledFontFiles(): string[] {
     path.resolve(import.meta.dirname, "../fonts"),
     path.resolve(import.meta.dirname, "../../artifacts/api-server/dist/fonts"),
     path.resolve(import.meta.dirname, "../../artifacts/api-server/fonts"),
+    path.resolve(import.meta.dirname, "../../../artifacts/api-server/dist/fonts"),
+    path.resolve(import.meta.dirname, "../../../artifacts/api-server/fonts"),
     path.resolve(process.cwd(), "artifacts/api-server/dist/fonts"),
     path.resolve(process.cwd(), "artifacts/api-server/fonts"),
+    path.resolve(process.cwd(), "../artifacts/api-server/dist/fonts"),
+    path.resolve(process.cwd(), "../artifacts/api-server/fonts"),
     path.resolve(process.cwd(), "dist/fonts"),
     path.resolve(process.cwd(), "fonts"),
   ];

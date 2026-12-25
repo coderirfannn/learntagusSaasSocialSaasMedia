@@ -242,8 +242,15 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
 
   const updScene = (i: number, p: Partial<ContentScene>) => setPayload({ scenes: draft.payload.scenes.map((s, j) => (j === i ? { ...s, ...p } : s)) });
   const updSlide = (i: number, p: Partial<ContentSlide>) => setPayload({ slides: draft.payload.slides.map((s, j) => (j === i ? { ...s, ...p } : s)) });
-  const reindexScenes = (arr: ContentScene[]) => arr.map((s, i) => ({ ...s, sceneIndex: i }));
-  const reindexSlides = (arr: ContentSlide[]) => arr.map((s, i) => ({ ...s, slideIndex: i }));
+  const reindexScenes = (arr: ContentScene[]) => {
+    let cursor = 0;
+    return arr.map((s, i) => {
+      const next = { ...s, sceneIndex: i + 1, startMs: cursor };
+      cursor += Math.max(0, s.durationMs);
+      return next;
+    });
+  };
+  const reindexSlides = (arr: ContentSlide[]) => arr.map((s, i) => ({ ...s, slideIndex: i + 1 }));
   const move = <T,>(arr: T[], i: number, dir: number) => { const a = [...arr]; const j = i + dir; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; };
 
   return (
@@ -346,7 +353,7 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
         hasUnsavedChanges={dirty}
         previewData={{
           title: draft.title,
-          pillar: d.post.topicTitle ?? "programming",
+          pillar: (d.post as { topicPillar?: string | null }).topicPillar ?? "programming",
           cta: draft.cta,
           slides: draft.payload.slides,
           scenes: draft.payload.scenes,

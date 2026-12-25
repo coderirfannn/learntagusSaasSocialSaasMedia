@@ -73,6 +73,16 @@ export async function uploadRenderedFile(params: {
 
 const signedUrlCache = new Map<string, { url: string; expiresAtMs: number }>();
 
+export function invalidateSignedAssetUrlsForPrefix(storagePathPrefix: string): void {
+  for (const key of signedUrlCache.keys()) {
+    const idx = key.indexOf(":");
+    const pathPart = idx !== -1 ? key.slice(idx + 1) : key;
+    if (pathPart.startsWith(storagePathPrefix)) {
+      signedUrlCache.delete(key);
+    }
+  }
+}
+
 /**
  * Batch-signs private storage paths with an in-memory TTL cache so repeated
  * studio/approval views don't re-sign every asset over the network.

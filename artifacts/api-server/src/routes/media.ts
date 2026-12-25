@@ -10,7 +10,10 @@ import {
   renderJobsTable,
   type RenderJob,
 } from "@workspace/db";
-import { createSignedAssetUrls } from "@workspace/media-renderer/storage";
+import {
+  createSignedAssetUrls,
+  invalidateSignedAssetUrlsForPrefix,
+} from "@workspace/media-renderer/storage";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { executeRenderJob } from "../lib/render-service";
 
@@ -281,6 +284,10 @@ router.post(
         .set({ status: "rendering", updatedAt: new Date() })
         .where(eq(contentPostsTable.id, post.id));
 
+      invalidateSignedAssetUrlsForPrefix(
+        `workspaces/${auth.workspace.id}/posts/${post.id}/`,
+      );
+
       const remoteWorkerUrl = process.env["RENDER_WORKER_URL"]?.trim().replace(/\/+$/, "");
       if (remoteWorkerUrl) {
         const workerSecret = process.env["RENDER_WORKER_SECRET"]?.trim() || "";
@@ -411,21 +418,27 @@ router.get("/content/posts/:id/assets", requireAuth, async (req, res) => {
       3600,
     );
 
-    const assets = linkedRows.map(({ link, asset }) => ({
-      id: asset.id,
-      assetType: asset.assetType,
-      role: link.role,
-      sortOrder: link.sortOrder,
-      mimeType: asset.mimeType,
-      fileSizeBytes: asset.fileSizeBytes,
-      width: asset.width ?? null,
-      height: asset.height ?? null,
-      durationMs: asset.durationMs ?? null,
-      sha256Checksum: asset.sha256Checksum,
-      renderStatus: asset.renderStatus,
-      signedUrl: signedUrls.get(asset.storagePath) ?? "",
-      createdAt: asset.createdAt.toISOString(),
-    }));
+    const assets = linkedRows.map(({ link, asset }) => {
+      const baseSignedUrl = signedUrls.get(asset.storagePath) ?? "";
+      const cacheBustedUrl = baseSignedUrl
+        ? `${baseSignedUrl}${baseSignedUrl.includes("?") ? "&" : "?"}cb=${asset.sha256Checksum.slice(0, 8)}`
+        : "";
+      return {
+        id: asset.id,
+        assetType: asset.assetType,
+        role: link.role,
+        sortOrder: link.sortOrder,
+        mimeType: asset.mimeType,
+        fileSizeBytes: asset.fileSizeBytes,
+        width: asset.width ?? null,
+        height: asset.height ?? null,
+        durationMs: asset.durationMs ?? null,
+        sha256Checksum: asset.sha256Checksum,
+        renderStatus: asset.renderStatus,
+        signedUrl: cacheBustedUrl,
+        createdAt: asset.createdAt.toISOString(),
+      };
+    });
 
     const latestJob = latestJobRows[0];
     res.json({
