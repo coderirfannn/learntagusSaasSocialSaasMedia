@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   db,
   socialAccountsTable,
@@ -579,12 +579,19 @@ export async function getAnalyticsOverview(
     .orderBy(desc(publishedMediaTable.publishedAt))
     .limit(50);
 
-  const allInsights = await db
-    .select()
-    .from(mediaInsightsTable)
-    .where(eq(mediaInsightsTable.workspaceId, workspaceId))
-    .orderBy(desc(mediaInsightsTable.capturedAt))
-    .limit(250);
+  const publishedMediaIds = publishedRows.map((r) => r.media.id);
+  const allInsights = publishedMediaIds.length
+    ? await db
+        .select()
+        .from(mediaInsightsTable)
+        .where(
+          and(
+            eq(mediaInsightsTable.workspaceId, workspaceId),
+            inArray(mediaInsightsTable.publishedMediaId, publishedMediaIds),
+          ),
+        )
+        .orderBy(desc(mediaInsightsTable.capturedAt))
+    : [];
 
   const latestInsightByMedia = new Map<string, (typeof allInsights)[number]>();
   for (const row of allInsights) {

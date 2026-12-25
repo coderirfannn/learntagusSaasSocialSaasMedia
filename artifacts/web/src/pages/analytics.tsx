@@ -172,17 +172,31 @@ export default function AnalyticsPage() {
   const audienceCount = filteredSnapshots.length
     ? filteredSnapshots.reduce((s, a) => s + (a.followersCount ?? 0), 0)
     : d?.latestAccountInsight?.followersCount ?? null;
-  const audienceHint = filteredAccounts.length
-    ? filteredAccounts.map((a) => `${a.platform === "youtube" ? "YT" : "IG"} @${a.username}`).join(" · ")
-    : "No account";
+  const audienceHint = filteredSnapshots.length
+    ? filteredSnapshots
+        .map((a) => `${a.platform === "youtube" ? "YT" : "IG"} @${a.username}: ${fmtNum(a.followersCount)}`)
+        .join(" · ")
+    : filteredAccounts.length
+      ? filteredAccounts.map((a) => `${a.platform === "youtube" ? "YT" : "IG"} @${a.username}`).join(" · ")
+      : "No account";
 
+  const ytSnapshot = filteredSnapshots.find((s) => s.platform === "youtube");
   const filteredReach = filteredMedia.reduce((s, m) => s + (m.reach ?? 0), 0);
+  const filteredViews = filteredMedia.reduce((s, m) => s + (m.views ?? m.reach ?? 0), 0);
   const filteredLikes = filteredMedia.reduce((s, m) => s + (m.likes ?? 0), 0);
   const filteredComments = filteredMedia.reduce((s, m) => s + (m.comments ?? 0), 0);
   const filteredSaves = filteredMedia.reduce((s, m) => s + (m.saves ?? 0), 0);
   const filteredShares = filteredMedia.reduce((s, m) => s + (m.shares ?? 0), 0);
-  const validRates = filteredMedia.map((m) => m.engagementRate).filter((v): v is number => v !== null);
-  const filteredAvgRate = validRates.length > 0 ? validRates.reduce((s, r) => s + r, 0) / validRates.length : null;
+  const syncedReachDenom = filteredMedia.reduce(
+    (s, m) => s + (m.capturedAt ? (m.reach ?? m.views ?? 0) : 0),
+    0,
+  );
+  const totalInteractions = filteredLikes + filteredComments + filteredSaves + filteredShares;
+  const filteredAvgRate =
+    syncedReachDenom > 0
+      ? totalInteractions / syncedReachDenom
+      : null;
+  const unsyncedCount = filteredMedia.filter((m) => !m.capturedAt).length;
 
   return (
     <div>
@@ -261,15 +275,31 @@ export default function AnalyticsPage() {
               icon={<Users className="h-4 w-4" />}
             />
             <MetricCard
-              label={platformFilter === "youtube" ? "Total Video Views" : "Total Reach / Views"}
-              value={filteredMedia.length > 0 ? fmtNum(filteredReach) : "—"}
-              hint={`${filteredMedia.length} published post(s)`}
+              label={platformFilter === "youtube" ? "Channel Views" : platformFilter === "instagram" ? "Post Reach / Views" : "Post Views (IG + YT)"}
+              value={
+                platformFilter === "youtube"
+                  ? fmtNum(ytSnapshot?.reachDay ?? filteredViews)
+                  : filteredMedia.length > 0
+                    ? fmtNum(platformFilter === "instagram" ? filteredReach : filteredViews)
+                    : "—"
+              }
+              hint={
+                platformFilter === "youtube"
+                  ? `${fmtNum(ytSnapshot?.mediaCount)} videos · ${fmtNum(filteredViews)} from ${filteredMedia.length} synced Short(s)`
+                  : platformFilter === "instagram"
+                    ? `${fmtNum(filteredViews)} total views · ${filteredMedia.length} post(s)`
+                    : `${fmtNum(filteredReach)} reach · ${filteredMedia.length} published post(s)`
+              }
               icon={<Eye className="h-4 w-4" />}
             />
             <MetricCard
-              label="Avg Engagement Rate"
+              label="Engagement Rate"
               value={fmtRate(filteredAvgRate)}
-              hint="(interactions) / reach or views"
+              hint={
+                syncedReachDenom > 0
+                  ? `${fmtNum(totalInteractions)} interactions / ${fmtNum(syncedReachDenom)} reach`
+                  : "Sync insights to compute"
+              }
               icon={<TrendingUp className="h-4 w-4" />}
             />
             <MetricCard
@@ -290,11 +320,18 @@ export default function AnalyticsPage() {
             title="Published Media Performance"
             eyebrow="Per-post insights"
             action={
-              d.latestAccountInsight && (
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  Account snapshot: {d.latestAccountInsight.metricDate}
-                </span>
-              )
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground">
+                {unsyncedCount > 0 && (
+                  <span className="text-brand-amber">
+                    {unsyncedCount} new post(s) pending sync
+                  </span>
+                )}
+                {d.latestAccountInsight && (
+                  <span>
+                    Snapshot: {fmtIst(d.latestAccountInsight.metricDate, { day: "2-digit", month: "short", year: "numeric" })}
+                  </span>
+                )}
+              </div>
             }
           >
             {!filteredMedia.length ? (
