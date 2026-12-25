@@ -162,6 +162,29 @@ export async function fetchYouTubeChannel(accessToken: string): Promise<{
   };
 }
 
+function sanitizeYouTubeText(raw: string): string {
+  return raw
+    .replace(/->/g, "→")
+    .replace(/=>/g, "⇒")
+    .replace(/<=/g, "≤")
+    .replace(/>=/g, "≥")
+    .replace(/[<>]/g, "")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    .trim();
+}
+
+function truncateUtf8Bytes(str: string, maxBytes: number): string {
+  let bytes = 0;
+  let out = "";
+  for (const ch of str) {
+    const chBytes = Buffer.byteLength(ch, "utf8");
+    if (bytes + chBytes > maxBytes) break;
+    out += ch;
+    bytes += chBytes;
+  }
+  return out.trim();
+}
+
 export async function uploadYouTubeShort(params: {
   accessToken: string;
   videoBuffer: Buffer;
@@ -169,10 +192,21 @@ export async function uploadYouTubeShort(params: {
   description: string;
   tags?: string[];
 }): Promise<{ videoId: string; permalink: string }> {
-  const cleanTitle = params.title.trim().slice(0, 90);
+  const cleanTitle = sanitizeYouTubeText(params.title).slice(0, 90) || "Learntagus Short";
   const shortsTitle = cleanTitle.toLowerCase().includes("#shorts")
     ? cleanTitle
     : `${cleanTitle} #Shorts`.slice(0, 100);
+
+  const cleanDescBase = sanitizeYouTubeText(params.description);
+  const fullDesc = cleanDescBase.toLowerCase().includes("#shorts")
+    ? cleanDescBase
+    : `${cleanDescBase}\n\n#Shorts`.trim();
+  const safeDescription = truncateUtf8Bytes(fullDesc, 4800);
+
+  const safeTags = (params.tags ?? [])
+    .map((t) => sanitizeYouTubeText(t.replace(/^#/, "")))
+    .filter((t) => t.length > 0 && t.length <= 40)
+    .slice(0, 15);
 
   const initRes = await fetch(
     "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
@@ -187,8 +221,8 @@ export async function uploadYouTubeShort(params: {
       body: JSON.stringify({
         snippet: {
           title: shortsTitle,
-          description: `${params.description.trim()}\n\n#Shorts`.slice(0, 4900),
-          tags: (params.tags ?? []).map((t) => t.replace(/^#/, "")).slice(0, 15),
+          description: safeDescription,
+          tags: safeTags,
           categoryId: "27", // Education
         },
         status: {
