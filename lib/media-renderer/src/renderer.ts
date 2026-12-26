@@ -271,6 +271,74 @@ export async function renderSlidesToPngs(params: {
   return results;
 }
 
+function formatAssTime(sec: number): string {
+  const clamped = Math.max(0, sec);
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = Math.floor(clamped % 60);
+  const cs = Math.round((clamped - Math.floor(clamped)) * 100);
+  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}`;
+}
+
+function buildAnimatedAssSubtitles(params: {
+  scenes: ContentSceneInput[];
+  durationsSec: number[];
+  fontName: string;
+}): string {
+  const safeFont = params.fontName.replace(/[,:]/g, "").trim() || "DejaVu Sans";
+  const header = `[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Kara,${safeFont},44,&H0000D4FF,&H00FFFFFF,&H00101828,&HC0101828,-1,0,0,0,100,100,0,0,3,14,0,2,84,132,390,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+`;
+
+  const events: string[] = [];
+  let cursorSec = 0;
+
+  for (let i = 0; i < params.scenes.length; i++) {
+    const sc = params.scenes[i]!;
+    const dur = Math.max(1.2, params.durationsSec[i] ?? sc.durationMs / 1000);
+    const rawText = (sc.subtitleText || sc.narrationText || "").replace(/\s+/g, " ").trim();
+    const words = rawText.split(" ").filter(Boolean);
+
+    if (words.length > 0) {
+      const chunkSize = 5;
+      const chunks: string[][] = [];
+      for (let w = 0; w < words.length; w += chunkSize) {
+        chunks.push(words.slice(w, w + chunkSize));
+      }
+
+      const chunkDur = dur / chunks.length;
+      for (let c = 0; c < chunks.length; c++) {
+        const chunkWords = chunks[c]!;
+        const start = cursorSec + c * chunkDur;
+        const end = cursorSec + (c + 1) * chunkDur;
+        const csPerWord = Math.max(10, Math.round((chunkDur * 100) / chunkWords.length));
+        const karaText = chunkWords
+          .map((w) => `{\\k${csPerWord}}${w.replace(/[{}]/g, "")}`)
+          .join(" ");
+        events.push(
+          `Dialogue: 0,${formatAssTime(start)},${formatAssTime(end)},Kara,,0,0,0,,${karaText}`,
+        );
+      }
+    }
+
+    // Account for 0.28s xfade overlap between consecutive clips
+    cursorSec += dur - (i < params.scenes.length - 1 ? 0.28 : 0);
+  }
+
+  return header + events.join("\n") + "\n";
+}
+
 export async function renderReelToMp4(params: {
   scenes: ContentSceneInput[];
   coverHeadline: string;
@@ -351,6 +419,7 @@ export async function renderReelToMp4(params: {
       theme: params.theme,
       templateId: params.templateId,
       logoUrl: params.logoUrl,
+      hideStaticSubtitle: true,
     });
     await rasterizeSvgToPng(svg, sceneFile, 1080, 1920);
     scenePaths.push({
@@ -460,37 +529,106 @@ export async function renderReelToMp4(params: {
       clipPaths.push(clipPath);
     }
 
-    const clipConcatPath = path.join(params.outDir, "clips.txt");
-    await fs.writeFile(
-      clipConcatPath,
-      clipPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n",
-      "utf8",
-    );
+    const assPath = path.join(params.outDir, "captions.ass");
+    const assContent = buildAnimatedAssSubtitles({
+      scenes: sorted,
+      durationsSec: scenePaths.map((sp) => sp.durationSec),
+      fontName: params.fontFamily || "DejaVu Sans",
+    });
+    await fs.writeFile(assPath, assContent, "utf8");
+    const escapedAssPath = assPath.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
+    const bundledFonts = resolveBundledFontFiles();
+    const fontsDirArg = bundledFonts.length
+      ? `:fontsdir='${path.dirname(bundledFonts[0]!).replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'")}'`
+      : "";
+    const assFilter = `ass='${escapedAssPath}'${fontsDirArg}`;
 
-    await execFileAsync(
-      ffmpegBin,
-      [
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        clipConcatPath,
-        ...audioInputs,
-        "-c:v",
-        "copy",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-movflags",
-        "+faststart",
-        "-shortest",
-        videoPath,
-      ],
-      { timeout: 120_000 },
-    );
+    if (clipPaths.length === 1) {
+      await execFileAsync(
+        ffmpegBin,
+        [
+          "-y",
+          "-i",
+          clipPaths[0]!,
+          ...audioInputs,
+          "-vf",
+          assFilter,
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-threads",
+          "1",
+          "-crf",
+          "24",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "-shortest",
+          videoPath,
+        ],
+        { timeout: 120_000 },
+      );
+    } else {
+      const xfadeTransitions = ["slideleft", "wipeleft", "fade", "slidedown"];
+      const fadeDur = 0.28;
+      const inputArgs: string[] = [];
+      for (const cp of clipPaths) {
+        inputArgs.push("-i", cp);
+      }
+      const audioInputIdx = clipPaths.length;
+      const filterParts: string[] = [];
+      let prevLabel = "[0:v]";
+      let offset = 0;
+
+      for (let i = 0; i < clipPaths.length - 1; i++) {
+        offset += scenePaths[i]!.durationSec - fadeDur;
+        const nextLabel = `[${i + 1}:v]`;
+        const outLabel = i === clipPaths.length - 2 ? "[vfade]" : `[xf${i}]`;
+        const transition = xfadeTransitions[i % xfadeTransitions.length]!;
+        filterParts.push(
+          `${prevLabel}${nextLabel}xfade=transition=${transition}:duration=${fadeDur.toFixed(2)}:offset=${Math.max(0.1, offset).toFixed(3)}${outLabel}`,
+        );
+        prevLabel = outLabel;
+      }
+
+      filterParts.push(`[vfade]${assFilter},format=yuv420p[vout]`);
+
+      await execFileAsync(
+        ffmpegBin,
+        [
+          "-y",
+          ...inputArgs,
+          ...audioInputs,
+          "-filter_complex",
+          filterParts.join(";"),
+          "-map",
+          "[vout]",
+          "-map",
+          `${audioInputIdx}:a`,
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-threads",
+          "1",
+          "-crf",
+          "24",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "-movflags",
+          "+faststart",
+          "-shortest",
+          videoPath,
+        ],
+        { timeout: 150_000 },
+      );
+    }
   }
 
   const [probe, videoChecksum] = await Promise.all([

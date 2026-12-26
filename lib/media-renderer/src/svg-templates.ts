@@ -893,33 +893,68 @@ export function renderReelSceneSvg(params: {
   theme?: string;
   templateId?: string;
   logoUrl?: string | null;
+  hideStaticSubtitle?: boolean;
 }): string {
-  const { scene, totalScenes, brandName, pillar, logoUrl } = params;
-  const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
+  const { scene, totalScenes, brandName, pillar, logoUrl, hideStaticSubtitle } = params;
+  const basePalette = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const templateId = normalizeRenderTemplate(params.templateId);
   const W = 1080;
   const H = 1920;
   const pad = 84;
+  const isHook = scene.sceneIndex === 1;
   const isFinal = scene.sceneIndex === totalScenes;
+  const isEven = scene.sceneIndex % 2 === 0 && !isFinal;
+
+  // Alternate dark/light contrast on Hook & odd/even scenes for visual variety
+  const darkContrastPalette: RenderPalette = {
+    ...basePalette,
+    bg: "#0B1120",
+    surface: "#111827",
+    border: "#1F2937",
+    ink: "#F8FAFC",
+    muted: "#CBD5E1",
+    subtle: "#94A3B8",
+  };
+  const PALETTE = isHook ? darkContrastPalette : basePalette;
+
   const accent = isFinal ? PALETTE.green : PALETTE.red;
   const accentSoft = isFinal ? PALETTE.greenSoft : PALETTE.redSoft;
 
   const progressWidth = Math.round(((W - pad * 2) * scene.sceneIndex) / Math.max(1, totalScenes));
   const heroText = scene.onScreenText?.trim() || scene.subtitleText;
-  const isHook = scene.sceneIndex === 1;
-  const isEven = scene.sceneIndex % 2 === 0 && !isFinal;
-  const heroLines = wrapText(heroText, isHook ? 16 : 19, 4);
+  const heroLines = wrapText(heroText, isHook ? 15 : 19, 4);
   const narrationLines = wrapText(scene.narrationText, 30, 4);
   const subtitleLines = wrapText(scene.subtitleText, 32, 3);
   const safeCardWidth = W - pad - 128; // Leave right safe-zone margin for IG/YT action buttons
   const stepBadge = `${String(scene.sceneIndex).padStart(2, "0")} / ${String(totalScenes).padStart(2, "0")}`;
-  const cardLabel = isHook ? "HOOK" : isFinal ? "FINAL TAKEAWAY" : isEven ? "EXAMPLE / INSIGHT" : "KEY POINT";
+
+  // Detect rich visual scene type from content
+  const combinedText = `${heroText} ${scene.narrationText} ${scene.visualCue ?? ""}`;
+  const isComparison = !isHook && !isFinal && /\b(vs\.?|instead|avoid|mistake|wrong|never|don't|better)\b/i.test(combinedText);
+  const isCodeScene = !isHook && !isFinal && !isComparison && /(\(\)|=>|const |let |var |function |return |O\(|async |await |SELECT )/i.test(combinedText);
+  const isFlowScene = !isHook && !isFinal && !isComparison && !isCodeScene && /(->|→|\bfirst\b.*\bthen\b|\bstep\b)/i.test(combinedText);
+
+  const cardLabel = isHook
+    ? "HOOK"
+    : isFinal
+      ? "FINAL TAKEAWAY"
+      : isComparison
+        ? "AVOID VS DO THIS"
+        : isCodeScene
+          ? "CODE IN ACTION"
+          : isFlowScene
+            ? "HOW IT FLOWS"
+            : isEven
+              ? "EXAMPLE / INSIGHT"
+              : "KEY POINT";
   const cardFill = isEven ? PALETTE.bg : PALETTE.surface;
   const cardStroke = isEven ? accent : PALETTE.border;
   const cardStrokeW = isEven ? 3 : 2;
 
-  const subtitleBlock = `
+  const subtitleBlock = hideStaticSubtitle
+    ? ""
+    : `
   <rect x="${pad}" y="1350" width="${safeCardWidth}" height="210" rx="20" fill="${PALETTE.subtitleBg}" />
   <text font-family="${uiFont}" font-size="34" font-weight="600" fill="#FFFFFF" text-anchor="middle">
     ${subtitleLines
@@ -929,6 +964,73 @@ export function renderReelSceneSvg(params: {
       )
       .join("")}
   </text>`;
+
+  // Rich middle visual block when scene matches Hook / Comparison / Code / Flow
+  const renderDynamicMiddleVisual = (): string | null => {
+    if (isHook) {
+      return `
+  <rect x="${pad}" y="860" width="${safeCardWidth}" height="320" rx="24" fill="${PALETTE.surface}" stroke="${accent}" stroke-width="2.5" />
+  <text x="${pad + 34}" y="924" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">QUICK BREAKDOWN</text>
+  <text font-family="${uiFont}" font-size="40" font-weight="600" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(wrapText(scene.narrationText, 28, 3), pad + 34, 998, 58)}
+  </text>`;
+    }
+
+    if (isComparison) {
+      const halfW = Math.floor((safeCardWidth - 20) / 2);
+      const parts = scene.narrationText.split(/\b(?:instead|vs\.?|but)\b/i);
+      const leftLines = wrapText((parts[0] ?? scene.narrationText).trim(), 16, 4);
+      const rightLines = wrapText((parts[1] ?? heroText).trim(), 16, 4);
+      return `
+  <rect x="${pad}" y="810" width="${halfW}" height="430" rx="20" fill="#FEF2F2" stroke="#E5484D" stroke-width="2.5" />
+  <text x="${pad + 24}" y="868" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#E5484D">X  AVOID</text>
+  <text font-family="${uiFont}" font-size="31" font-weight="600" fill="#101828">
+    ${renderMultilineTspan(leftLines, pad + 24, 932, 48)}
+  </text>
+  <rect x="${pad + halfW + 20}" y="810" width="${halfW}" height="430" rx="20" fill="#ECFDF3" stroke="#16A36A" stroke-width="2.5" />
+  <text x="${pad + halfW + 44}" y="868" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#16A36A">✓  BETTER</text>
+  <text font-family="${uiFont}" font-size="31" font-weight="600" fill="#101828">
+    ${renderMultilineTspan(rightLines, pad + halfW + 44, 932, 48)}
+  </text>`;
+    }
+
+    if (isCodeScene) {
+      const codeLines = wrapText(scene.narrationText, 34, 5);
+      return `
+  <rect x="${pad}" y="810" width="${safeCardWidth}" height="430" rx="20" fill="#0F172A" stroke="#334155" stroke-width="2.5" />
+  <circle cx="${pad + 32}" cy="848" r="8" fill="#EF4444" />
+  <circle cx="${pad + 60}" cy="848" r="8" fill="#F59E0B" />
+  <circle cx="${pad + 88}" cy="848" r="8" fill="#10B981" />
+  <text x="${pad + 116}" y="855" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="#94A3B8">LIVE CODE</text>
+  <text font-family="DejaVu Sans Mono" font-size="29" fill="#38BDF8">
+    ${renderMultilineTspan(codeLines, pad + 32, 922, 52)}
+  </text>`;
+    }
+
+    if (isFlowScene) {
+      const segments = scene.narrationText
+        .split(/(?:->|→|\.|\bthen\b)/i)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      const steps = segments.length >= 2 ? segments : [heroText, scene.narrationText];
+      return steps
+        .map((step, idx) => {
+          const boxY = 805 + idx * 148;
+          return `
+  <rect x="${pad}" y="${boxY}" width="${safeCardWidth}" height="118" rx="18" fill="${PALETTE.surface}" stroke="${idx === steps.length - 1 ? accent : PALETTE.border}" stroke-width="2.5" />
+  <rect x="${pad + 20}" y="${boxY + 33}" width="52" height="52" rx="14" fill="${accent}" />
+  <text x="${pad + 46}" y="${boxY + 67}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">0${idx + 1}</text>
+  <text font-family="${uiFont}" font-size="30" font-weight="600" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(wrapText(step, 28, 2), pad + 92, boxY + 50, 40)}
+  </text>`;
+        })
+        .join("");
+    }
+
+    return null;
+  };
+  const dynamicMiddle = renderDynamicMiddleVisual();
 
   if (templateId === "split_banner") {
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -942,11 +1044,11 @@ export function renderReelSceneSvg(params: {
     ${renderMultilineTspan(heroLines, pad, 300, 88)}
   </text>
 
-  <rect x="${pad}" y="840" width="${safeCardWidth}" height="430" rx="22" fill="${cardFill}" stroke="${cardStroke}" stroke-width="${cardStrokeW}" />
+  ${dynamicMiddle ?? `<rect x="${pad}" y="840" width="${safeCardWidth}" height="430" rx="22" fill="${cardFill}" stroke="${cardStroke}" stroke-width="${cardStrokeW}" />
   <text x="${pad + 34}" y="900" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${cardLabel}</text>
   <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, pad + 34, 968, 56)}
-  </text>
+  </text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -967,11 +1069,11 @@ export function renderReelSceneSvg(params: {
   <text font-family="${uiFont}" font-size="66" font-weight="700" fill="${PALETTE.ink}">
     ${renderMultilineTspan(heroLines, 104, 340, 84)}
   </text>
-  <rect x="104" y="790" width="${W - 240}" height="430" rx="20" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  ${dynamicMiddle ?? `<rect x="104" y="790" width="${W - 240}" height="430" rx="20" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <text x="138" y="850" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">// ${isFinal ? "TAKEAWAY" : "KEY POINT"}</text>
   <text font-family="${uiFont}" font-size="37" font-weight="500" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, 138, 920, 54)}
-  </text>
+  </text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -991,11 +1093,11 @@ export function renderReelSceneSvg(params: {
     ${renderMultilineTspan(heroLines, pad + 34, 360, 84)}
   </text>
 
-  <rect x="${pad}" y="800" width="${safeCardWidth}" height="480" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  ${dynamicMiddle ?? `<rect x="${pad}" y="800" width="${safeCardWidth}" height="480" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
   <text x="${pad + 34}" y="864" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${isFinal ? "FINAL TAKEAWAY" : "KEY POINT"}</text>
   <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, pad + 34, 936, 56)}
-  </text>
+  </text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1015,10 +1117,10 @@ export function renderReelSceneSvg(params: {
   <text font-family="Caveat" font-size="102" font-weight="700" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(scriptWords, W / 2, scriptY, 100)}</text>
   <path d="M ${W / 2 - 210} ${scriptY + 18} Q ${W / 2 - 80} ${scriptY + 12} ${W / 2 + 20} ${scriptY + 16}" fill="none" stroke="${PALETTE.ink}" stroke-width="6" stroke-linecap="round" />
 
-  <rect x="${pad}" y="820" width="${safeCardWidth}" height="430" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  ${dynamicMiddle ?? `<rect x="${pad}" y="820" width="${safeCardWidth}" height="430" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, pad + 34, 910, 56)}
-  </text>
+  </text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1035,9 +1137,9 @@ export function renderReelSceneSvg(params: {
   <text font-family="${uiFont}" font-size="74" font-weight="700">
     ${renderSplitAccentHeadline(heroLines, pad, 410, 92, PALETTE.ink, accent)}
   </text>
-  <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.muted}">
+  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.muted}">
     ${renderMultilineTspan(narrationLines, pad, 900, 56)}
-  </text>
+  </text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1051,7 +1153,7 @@ export function renderReelSceneSvg(params: {
   <text x="${W - pad}" y="136" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}">${stepBadge}</text>
   <path d="M ${W - pad - 72} 250 L ${W - pad} 250 L ${W - pad} 322 M ${W - pad} 250 L ${W - pad - 80} 330" fill="none" stroke="${accent}" stroke-width="14" stroke-linecap="round" />
   <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 420, 88)}</text>
-  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 880, 56)}</text>
+  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 880, 56)}</text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1065,7 +1167,7 @@ export function renderReelSceneSvg(params: {
   <rect x="0" y="220" width="${W - 72}" height="${H - 460}" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
   <path d="M ${W - 210} 180 v 150 a 34 34 0 0 0 68 0 v -130 a 22 22 0 0 0 -44 0 v 110" fill="none" stroke="${accent}" stroke-width="10" stroke-linecap="round" />
   <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 390, 88)}</text>
-  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 860, 56)}</text>
+  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 860, 56)}</text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1079,7 +1181,7 @@ export function renderReelSceneSvg(params: {
   ${cleanLogo ? `<image href="${escapeXml(cleanLogo)}" x="${W / 2 - 24}" y="136" width="48" height="48" preserveAspectRatio="xMidYMid meet" />` : ""}
   <text x="${W / 2}" y="236" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(pillar))}  •  ${stepBadge}</text>
   <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle">${renderCenteredMultilineTspan(heroLines, W / 2, 430, 88)}</text>
-  <text font-family="${uiFont}" font-size="36" font-style="italic" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(narrationLines, W / 2, 900, 54)}</text>
+  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="36" font-style="italic" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(narrationLines, W / 2, 900, 54)}</text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1098,8 +1200,8 @@ export function renderReelSceneSvg(params: {
   <text x="${pad + 47}" y="146" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">[${String(scene.sceneIndex).padStart(2, "0")}]</text>
   ${renderBrandHeaderText({ x: pad + 114, y: 147, brandName, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, letterSpacing: "1.5", logoSize: 38 })}
   <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 390, 88)}</text>
-  <rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.ink}">${renderMultilineTspan(narrationLines, pad + 34, 910, 56)}</text>
+  ${dynamicMiddle ?? `<rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.ink}">${renderMultilineTspan(narrationLines, pad + 34, 910, 56)}</text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1127,12 +1229,12 @@ export function renderReelSceneSvg(params: {
   </text>
 
   <!-- Clean Key Point Card (IG/YT Right Safe-Zone Aware) -->
-  <rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="22" fill="${cardFill}" stroke="${cardStroke}" stroke-width="${cardStrokeW}" />
+  ${dynamicMiddle ?? `<rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="22" fill="${cardFill}" stroke="${cardStroke}" stroke-width="${cardStrokeW}" />
   <rect x="${pad}" y="820" width="10" height="410" rx="5" fill="${accent}" />
   <text x="${pad + 38}" y="882" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${cardLabel}</text>
   <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, pad + 38, 952, 56)}
-  </text>
+  </text>`}
 
   <!-- High-Contrast Timed Subtitle Bar (IG Reels & YT Shorts Safe Zone: y=1350..1560) -->
   ${subtitleBlock}
