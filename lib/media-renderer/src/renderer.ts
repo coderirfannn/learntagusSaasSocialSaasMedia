@@ -332,8 +332,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
       }
     }
 
-    // Account for 0.28s xfade overlap between consecutive clips
-    cursorSec += dur - (i < params.scenes.length - 1 ? 0.28 : 0);
+    // Keep sequential clip duration (no xfade overlap) when using per-clip fade transitions
+    cursorSec += dur;
   }
 
   return header + events.join("\n") + "\n";
@@ -405,7 +405,7 @@ export async function renderReelToMp4(params: {
     ? Math.max(5, audioResult.totalDurationSec)
     : Math.max(5, totalDurationMs / 1000);
 
-  // 2. Fetch ultra-sharp 4K-grade content-matched visuals in parallel (best-effort)
+  // 2. Fetch crisp content-matched visuals in parallel (best-effort, memory-safe)
   const baseSeed = Math.abs(
     params.coverHeadline.split("").reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7),
   );
@@ -413,8 +413,8 @@ export async function renderReelToMp4(params: {
     sorted.map((sc, idx) =>
       fetchContentVisualDataUrl({
         prompt: sc.visualCue?.trim() || `${sc.onScreenText || ""} ${sc.narrationText}`.slice(0, 180),
-        width: 1920,
-        height: 1080,
+        width: 1280,
+        height: 720,
         seed: baseSeed + idx + 1,
       }),
     ),
@@ -536,10 +536,12 @@ export async function renderReelToMp4(params: {
       const sp = scenePaths[i]!;
       const frames = Math.max(24, Math.round(sp.durationSec * fps));
       const clipPath = path.join(params.outDir, `clip-${String(i + 1).padStart(2, "0")}.mp4`);
-      const filter =
+      const fadeOutStart = Math.max(0.4, sp.durationSec - 0.22).toFixed(3);
+      const motionFilter =
         motionMode === "dynamic_pan"
-          ? `zoompan=z='1.06':x='if(eq(${i % 2},0),(iw-iw/zoom)*on/${frames},(iw-iw/zoom)*(1-on/${frames}))':y='ih/2-(ih/zoom/2)':d=${frames}:s=1080x1920:fps=${fps},format=yuv420p`
-          : `zoompan=z='min(zoom+0.0009,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=1080x1920:fps=${fps},format=yuv420p`;
+          ? `zoompan=z='1.06':x='if(eq(${i % 2},0),(iw-iw/zoom)*on/${frames},(iw-iw/zoom)*(1-on/${frames}))':y='ih/2-(ih/zoom/2)':d=${frames}:s=1080x1920:fps=${fps}`
+          : `zoompan=z='min(zoom+0.0009,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=1080x1920:fps=${fps}`;
+      const filter = `${motionFilter},fade=t=in:st=0:d=0.22,fade=t=out:st=${fadeOutStart}:d=0.22,format=yuv420p`;
 
       await execFileAsync(
         ffmpegBin,
@@ -583,92 +585,45 @@ export async function renderReelToMp4(params: {
       : "";
     const assFilter = `ass='${escapedAssPath}'${fontsDirArg}`;
 
-    if (clipPaths.length === 1) {
-      await execFileAsync(
-        ffmpegBin,
-        [
-          "-y",
-          "-i",
-          clipPaths[0]!,
-          ...audioInputs,
-          "-vf",
-          assFilter,
-          "-c:v",
-          "libx264",
-          "-preset",
-          "ultrafast",
-          "-threads",
-          "1",
-          "-crf",
-          "24",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "128k",
-          "-movflags",
-          "+faststart",
-          "-shortest",
-          videoPath,
-        ],
-        { timeout: 120_000 },
-      );
-    } else {
-      const xfadeTransitions = ["slideleft", "wipeleft", "fade", "slidedown"];
-      const fadeDur = 0.28;
-      const inputArgs: string[] = [];
-      for (const cp of clipPaths) {
-        inputArgs.push("-i", cp);
-      }
-      const audioInputIdx = clipPaths.length;
-      const filterParts: string[] = [];
-      let prevLabel = "[0:v]";
-      let offset = 0;
+    const clipConcatPath = path.join(params.outDir, "clips.txt");
+    await fs.writeFile(
+      clipConcatPath,
+      clipPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n",
+      "utf8",
+    );
 
-      for (let i = 0; i < clipPaths.length - 1; i++) {
-        offset += scenePaths[i]!.durationSec - fadeDur;
-        const nextLabel = `[${i + 1}:v]`;
-        const outLabel = i === clipPaths.length - 2 ? "[vfade]" : `[xf${i}]`;
-        const transition = xfadeTransitions[i % xfadeTransitions.length]!;
-        filterParts.push(
-          `${prevLabel}${nextLabel}xfade=transition=${transition}:duration=${fadeDur.toFixed(2)}:offset=${Math.max(0.1, offset).toFixed(3)}${outLabel}`,
-        );
-        prevLabel = outLabel;
-      }
-
-      filterParts.push(`[vfade]${assFilter},format=yuv420p[vout]`);
-
-      await execFileAsync(
-        ffmpegBin,
-        [
-          "-y",
-          ...inputArgs,
-          ...audioInputs,
-          "-filter_complex",
-          filterParts.join(";"),
-          "-map",
-          "[vout]",
-          "-map",
-          `${audioInputIdx}:a`,
-          "-c:v",
-          "libx264",
-          "-preset",
-          "ultrafast",
-          "-threads",
-          "1",
-          "-crf",
-          "24",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "128k",
-          "-movflags",
-          "+faststart",
-          "-shortest",
-          videoPath,
-        ],
-        { timeout: 150_000 },
-      );
-    }
+    await execFileAsync(
+      ffmpegBin,
+      [
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        clipConcatPath,
+        ...audioInputs,
+        "-vf",
+        `${assFilter},format=yuv420p`,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-threads",
+        "1",
+        "-crf",
+        "24",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        videoPath,
+      ],
+      { timeout: 120_000 },
+    );
   }
 
   const [probe, videoChecksum] = await Promise.all([

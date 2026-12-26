@@ -440,7 +440,34 @@ router.get("/content/posts/:id/assets", requireAuth, async (req, res) => {
       };
     });
 
-    const latestJob = latestJobRows[0];
+    let latestJob = latestJobRows[0];
+    if (
+      latestJob &&
+      (latestJob.status === "queued" || latestJob.status === "rendering") &&
+      Date.now() - latestJob.createdAt.getTime() > 5 * 60_000
+    ) {
+      const [timedOut] = await db
+        .update(renderJobsTable)
+        .set({
+          status: "failed",
+          errorMessage: "Render timed out or worker restarted. Please click Re-render.",
+          completedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(renderJobsTable.id, latestJob.id))
+        .returning();
+      if (timedOut) latestJob = timedOut;
+      await db
+        .update(contentPostsTable)
+        .set({ status: "draft", updatedAt: new Date() })
+        .where(
+          and(
+            eq(contentPostsTable.id, post.id),
+            eq(contentPostsTable.status, "rendering"),
+          ),
+        );
+    }
+
     res.json({
       contentPostId: post.id,
       contentVersionId: post.currentVersionId ?? null,
