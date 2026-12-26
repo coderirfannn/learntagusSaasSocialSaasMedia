@@ -340,18 +340,101 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   return header + events.join("\n") + "\n";
 }
 
+async function fetchWikipediaVisualUrl(query: string, usedUrls: Set<string>): Promise<string | null> {
+  try {
+    const clean = query
+      .replace(/[^a-zA-Z0-9\s]/g, " ")
+      .replace(/\b(the|and|for|with|your|this|that|how|why|what|stop|avoid|using|into|from)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .split(" ")
+      .slice(0, 3)
+      .join(" ");
+    if (!clean) return null;
+
+    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=${encodeURIComponent(clean)}&gsrlimit=6&prop=pageimages&piprop=thumbnail|original&pithumbsize=1920`;
+    const res = await fetch(searchUrl, {
+      headers: { "User-Agent": "LearntagusStudio/1.0" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          { thumbnail?: { source?: string; width?: number }; original?: { source?: string; width?: number } }
+        >;
+      };
+    };
+    const pages = Object.values(json.query?.pages ?? {});
+    for (const p of pages) {
+      const candidate = p.thumbnail?.source || p.original?.source;
+      if (
+        candidate &&
+        !candidate.toLowerCase().endsWith(".svg") &&
+        !usedUrls.has(candidate)
+      ) {
+        usedUrls.add(candidate);
+        return candidate;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchImageAsDataUrl(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "LearntagusStudio/1.0" },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return null;
+    const ctype = res.headers.get("content-type") || "image/jpeg";
+    if (!ctype.startsWith("image/")) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 4096) return null;
+    return `data:${ctype.split(";")[0]};base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchContentVisualDataUrl(params: {
   prompt: string;
+  fallbackQuery: string;
+  usedUrls: Set<string>;
   width: number;
   height: number;
   seed: number;
+  allowPollinationsFallback?: boolean;
 }): Promise<string | null> {
+  // 1. Primary: High-res (1920px) Wikipedia / Wikimedia Commons educational images & diagrams (no 402 rate limit)
+  const wikiUrl = await fetchWikipediaVisualUrl(params.prompt, params.usedUrls);
+  if (wikiUrl) {
+    const dataUrl = await fetchImageAsDataUrl(wikiUrl);
+    if (dataUrl) return dataUrl;
+  }
+  const fallbackWikiUrl = await fetchWikipediaVisualUrl(params.fallbackQuery, params.usedUrls);
+  if (fallbackWikiUrl) {
+    const dataUrl = await fetchImageAsDataUrl(fallbackWikiUrl);
+    if (dataUrl) return dataUrl;
+  }
+
+  // 2. Optional Pollinations fallback (if POLLINATIONS_API_KEY is set or first scene best-effort)
+  const pollinationsKey = process.env["POLLINATIONS_API_KEY"]?.trim();
+  if (!pollinationsKey && !params.allowPollinationsFallback) return null;
+
   try {
     const cleanPrompt = params.prompt.replace(/\s+/g, " ").trim().slice(0, 260);
     const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(
       `Ultra-sharp 4K editorial tech 3D illustration, studio lighting, crisp detail, no text, no watermark: ${cleanPrompt}`,
     )}?width=${params.width}&height=${params.height}&nologo=true&enhance=true&seed=${params.seed}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(22_000) });
+    const res = await fetch(url, {
+      headers: pollinationsKey ? { Authorization: `Bearer ${pollinationsKey}` } : undefined,
+      signal: AbortSignal.timeout(18_000),
+    });
     if (!res.ok) return null;
     const ctype = res.headers.get("content-type") || "image/jpeg";
     if (!ctype.startsWith("image/")) return null;
@@ -407,22 +490,27 @@ export async function renderReelToMp4(params: {
     ? Math.max(5, audioResult.totalDurationSec)
     : Math.max(5, totalDurationMs / 1000);
 
-  // 2. Fetch crisp content-matched visuals in parallel only when opted-in
+  // 2. Fetch crisp content-matched visuals when opted-in
   const baseSeed = Math.abs(
     params.coverHeadline.split("").reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7),
   );
-  const sceneVisuals: Array<string | null> = params.includeAiImages
-    ? await Promise.all(
-        sorted.map((sc, idx) =>
-          fetchContentVisualDataUrl({
-            prompt: sc.visualCue?.trim() || `${sc.onScreenText || ""} ${sc.narrationText}`.slice(0, 180),
-            width: 1280,
-            height: 720,
-            seed: baseSeed + idx + 1,
-          }),
-        ),
-      )
-    : [];
+  const usedUrls = new Set<string>();
+  const sceneVisuals: Array<string | null> = [];
+  if (params.includeAiImages) {
+    for (let idx = 0; idx < sorted.length; idx++) {
+      const sc = sorted[idx]!;
+      const img = await fetchContentVisualDataUrl({
+        prompt: sc.onScreenText?.trim() || sc.visualCue?.trim() || sc.narrationText.slice(0, 140),
+        fallbackQuery: `${params.coverHeadline} ${params.pillar}`,
+        usedUrls,
+        width: 1280,
+        height: 720,
+        seed: baseSeed + idx + 1,
+        allowPollinationsFallback: idx === 0,
+      });
+      sceneVisuals.push(img);
+    }
+  }
 
   // 3. Render Cover PNG (1080x1920)
   const coverFileName = "reel-cover.png";
