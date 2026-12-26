@@ -907,11 +907,17 @@ export function renderReelSceneSvg(params: {
 
   const progressWidth = Math.round(((W - pad * 2) * scene.sceneIndex) / Math.max(1, totalScenes));
   const heroText = scene.onScreenText?.trim() || scene.subtitleText;
-  const heroLines = wrapText(heroText, 19, 4);
+  const isHook = scene.sceneIndex === 1;
+  const isEven = scene.sceneIndex % 2 === 0 && !isFinal;
+  const heroLines = wrapText(heroText, isHook ? 16 : 19, 4);
   const narrationLines = wrapText(scene.narrationText, 30, 4);
   const subtitleLines = wrapText(scene.subtitleText, 32, 3);
   const safeCardWidth = W - pad - 128; // Leave right safe-zone margin for IG/YT action buttons
   const stepBadge = `${String(scene.sceneIndex).padStart(2, "0")} / ${String(totalScenes).padStart(2, "0")}`;
+  const cardLabel = isHook ? "HOOK" : isFinal ? "FINAL TAKEAWAY" : isEven ? "EXAMPLE / INSIGHT" : "KEY POINT";
+  const cardFill = isEven ? PALETTE.bg : PALETTE.surface;
+  const cardStroke = isEven ? accent : PALETTE.border;
+  const cardStrokeW = isEven ? 3 : 2;
 
   const subtitleBlock = `
   <rect x="${pad}" y="1350" width="${safeCardWidth}" height="210" rx="20" fill="${PALETTE.subtitleBg}" />
@@ -932,12 +938,12 @@ export function renderReelSceneSvg(params: {
   <text x="${pad}" y="128" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF" opacity="0.9">${escapeXml(formatPillarLabel(pillar))}</text>
   <rect x="${pad}" y="154" width="${W - pad * 2}" height="8" rx="4" fill="#FFFFFF" opacity="0.28" />
   <rect x="${pad}" y="154" width="${progressWidth}" height="8" rx="4" fill="#FFFFFF" />
-  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="#FFFFFF">
+  <text font-family="${uiFont}" font-size="${isHook ? 76 : 70}" font-weight="700" fill="#FFFFFF">
     ${renderMultilineTspan(heroLines, pad, 300, 88)}
   </text>
 
-  <rect x="${pad}" y="840" width="${safeCardWidth}" height="430" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-  <text x="${pad + 34}" y="900" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${isFinal ? "FINAL TAKEAWAY" : "KEY POINT"}</text>
+  <rect x="${pad}" y="840" width="${safeCardWidth}" height="430" rx="22" fill="${cardFill}" stroke="${cardStroke}" stroke-width="${cardStrokeW}" />
+  <text x="${pad + 34}" y="900" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${cardLabel}</text>
   <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, pad + 34, 968, 56)}
   </text>
@@ -1116,14 +1122,14 @@ export function renderReelSceneSvg(params: {
   <text x="${pad + 22}" y="250" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}</text>
 
   <!-- On-Screen Hero Key Point -->
-  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">
+  <text font-family="${uiFont}" font-size="${isHook ? 76 : 70}" font-weight="700" fill="${PALETTE.ink}">
     ${renderMultilineTspan(heroLines, pad, 400, 88)}
   </text>
 
   <!-- Clean Key Point Card (IG/YT Right Safe-Zone Aware) -->
-  <rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="22" fill="${cardFill}" stroke="${cardStroke}" stroke-width="${cardStrokeW}" />
   <rect x="${pad}" y="820" width="10" height="410" rx="5" fill="${accent}" />
-  <text x="${pad + 38}" y="882" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${isFinal ? "FINAL TAKEAWAY" : "KEY POINT"}</text>
+  <text x="${pad + 38}" y="882" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${cardLabel}</text>
   <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
     ${renderMultilineTspan(narrationLines, pad + 38, 952, 56)}
   </text>

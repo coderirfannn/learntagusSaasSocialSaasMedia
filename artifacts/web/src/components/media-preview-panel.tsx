@@ -36,6 +36,7 @@ import {
   Volume2,
   Square,
   BookmarkCheck,
+  Shuffle,
 } from "lucide-react";
 
 interface PreviewData {
@@ -539,6 +540,41 @@ export function MediaPreviewPanel({
               )}
             </>
           )}
+
+          <button
+            type="button"
+            data-testid="button-shuffle-style"
+            disabled={isWorking}
+            onClick={() => {
+              const pickOther = <T,>(arr: readonly T[], current: T): T => {
+                const others = arr.filter((x) => x !== current);
+                const pool = others.length ? others : arr;
+                return pool[Math.floor(Math.random() * pool.length)]!;
+              };
+              const nextTpl = pickOther(RENDER_TEMPLATE_OPTIONS.map((t) => t.value), templateId);
+              const nextTheme = pickOther(RENDER_THEME_OPTIONS.map((t) => t.value), theme);
+              const nextFont = pickOther(RENDER_FONT_OPTIONS.map((f) => f.value), fontFamily);
+              setTemplateId(nextTpl);
+              setTheme(nextTheme);
+              setFontFamily(nextFont);
+              if (format === "reel") {
+                setMotionMode(pickOther(["subtle_zoom", "dynamic_pan"] as const, motionMode === "none" ? "subtle_zoom" : motionMode));
+                if (voiceOptions.length > 1) {
+                  setVoiceId(pickOther(voiceOptions.map((v) => v.voiceId), voiceId));
+                }
+              }
+              if (previewData) setShowLivePreview(true);
+              toast({
+                title: "Style rotated",
+                description: `${nextTpl.replace(/_/g, " ")} · ${nextTheme.replace(/_/g, " ")} · ${nextFont}`,
+              });
+            }}
+            title="Auto-rotate Template, Theme, Font, Motion & Voice so every Short looks unique (YPP safe)"
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50 transition"
+          >
+            <Shuffle className="h-3.5 w-3.5" />
+            Auto Style
+          </button>
 
           <button
             type="button"
