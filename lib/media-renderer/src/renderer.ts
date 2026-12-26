@@ -339,6 +339,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   return header + events.join("\n") + "\n";
 }
 
+async function fetchContentVisualDataUrl(params: {
+  prompt: string;
+  width: number;
+  height: number;
+  seed: number;
+}): Promise<string | null> {
+  try {
+    const cleanPrompt = params.prompt.replace(/\s+/g, " ").trim().slice(0, 260);
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+      `Ultra-sharp 4K editorial tech 3D illustration, studio lighting, crisp detail, no text, no watermark: ${cleanPrompt}`,
+    )}?width=${params.width}&height=${params.height}&nologo=true&enhance=true&seed=${params.seed}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(22_000) });
+    if (!res.ok) return null;
+    const ctype = res.headers.get("content-type") || "image/jpeg";
+    if (!ctype.startsWith("image/")) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 4096) return null;
+    return `data:${ctype.split(";")[0]};base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function renderReelToMp4(params: {
   scenes: ContentSceneInput[];
   coverHeadline: string;
@@ -382,7 +405,22 @@ export async function renderReelToMp4(params: {
     ? Math.max(5, audioResult.totalDurationSec)
     : Math.max(5, totalDurationMs / 1000);
 
-  // 2. Render Cover PNG (1080x1920)
+  // 2. Fetch ultra-sharp 4K-grade content-matched visuals in parallel (best-effort)
+  const baseSeed = Math.abs(
+    params.coverHeadline.split("").reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7),
+  );
+  const sceneVisuals = await Promise.all(
+    sorted.map((sc, idx) =>
+      fetchContentVisualDataUrl({
+        prompt: sc.visualCue?.trim() || `${sc.onScreenText || ""} ${sc.narrationText}`.slice(0, 180),
+        width: 1920,
+        height: 1080,
+        seed: baseSeed + idx + 1,
+      }),
+    ),
+  );
+
+  // 3. Render Cover PNG (1080x1920)
   const coverFileName = "reel-cover.png";
   const coverPath = path.join(params.outDir, coverFileName);
   const coverSvg = renderReelCoverSvg({
@@ -395,6 +433,7 @@ export async function renderReelToMp4(params: {
     theme: params.theme,
     templateId: params.templateId,
     logoUrl: params.logoUrl,
+    coverImageDataUrl: sceneVisuals[0] ?? null,
   });
   await rasterizeSvgToPng(coverSvg, coverPath, 1080, 1920);
   const [coverStat, coverChecksum] = await Promise.all([
@@ -402,7 +441,7 @@ export async function renderReelToMp4(params: {
     sha256File(coverPath),
   ]);
 
-  // 3. Render each scene frame (1080x1920)
+  // 4. Render each scene frame (1080x1920)
   const scenePaths: Array<{ filePath: string; durationSec: number }> = [];
   for (let i = 0; i < sorted.length; i++) {
     const scene = sorted[i]!;
@@ -420,6 +459,7 @@ export async function renderReelToMp4(params: {
       templateId: params.templateId,
       logoUrl: params.logoUrl,
       hideStaticSubtitle: true,
+      sceneImageDataUrl: sceneVisuals[i] ?? null,
     });
     await rasterizeSvgToPng(svg, sceneFile, 1080, 1920);
     scenePaths.push({

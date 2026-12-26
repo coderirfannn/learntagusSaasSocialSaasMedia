@@ -694,6 +694,7 @@ export function renderReelCoverSvg(params: {
   theme?: string;
   templateId?: string;
   logoUrl?: string | null;
+  coverImageDataUrl?: string | null;
 }): string {
   const W = 1080;
   const H = 1920;
@@ -894,8 +895,9 @@ export function renderReelSceneSvg(params: {
   templateId?: string;
   logoUrl?: string | null;
   hideStaticSubtitle?: boolean;
+  sceneImageDataUrl?: string | null;
 }): string {
-  const { scene, totalScenes, brandName, pillar, logoUrl, hideStaticSubtitle } = params;
+  const { scene, totalScenes, brandName, pillar, logoUrl, hideStaticSubtitle, sceneImageDataUrl } = params;
   const basePalette = THEME_PALETTES[normalizeRenderTheme(params.theme)];
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const templateId = normalizeRenderTemplate(params.templateId);
@@ -965,8 +967,39 @@ export function renderReelSceneSvg(params: {
       .join("")}
   </text>`;
 
-  // Rich middle visual block when scene matches Hook / Comparison / Code / Flow
+  // Rich middle visual block when scene matches Hook / Image / Comparison / Code / Flow
+  const cleanSceneImg =
+    typeof sceneImageDataUrl === "string" && sceneImageDataUrl.startsWith("data:image/")
+      ? sceneImageDataUrl
+      : null;
+
   const renderDynamicMiddleVisual = (): string | null => {
+    if (isHook && cleanSceneImg) {
+      return `
+  <defs>
+    <clipPath id="hookImgClip"><rect x="${pad}" y="790" width="${safeCardWidth}" height="460" rx="26" /></clipPath>
+  </defs>
+  <image href="${escapeXml(cleanSceneImg)}" x="${pad}" y="790" width="${safeCardWidth}" height="460" clip-path="url(#hookImgClip)" preserveAspectRatio="xMidYMid slice" />
+  <rect x="${pad}" y="790" width="${safeCardWidth}" height="460" rx="26" fill="#0B1120" opacity="0.48" stroke="${accent}" stroke-width="2.5" />
+  <text x="${pad + 34}" y="856" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">QUICK BREAKDOWN</text>
+  <text font-family="${uiFont}" font-size="38" font-weight="700" fill="#FFFFFF">
+    ${renderMultilineTspan(wrapText(scene.narrationText, 28, 4), pad + 34, 932, 54)}
+  </text>`;
+    }
+
+    if (cleanSceneImg && !isCodeScene && !isComparison) {
+      return `
+  <defs>
+    <clipPath id="sceneImgClip"><rect x="${pad}" y="790" width="${safeCardWidth}" height="320" rx="22" /></clipPath>
+  </defs>
+  <image href="${escapeXml(cleanSceneImg)}" x="${pad}" y="790" width="${safeCardWidth}" height="320" clip-path="url(#sceneImgClip)" preserveAspectRatio="xMidYMid slice" />
+  <rect x="${pad}" y="790" width="${safeCardWidth}" height="320" rx="22" fill="none" stroke="${accent}" stroke-width="2.5" />
+  <rect x="${pad}" y="1126" width="${safeCardWidth}" height="154" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="30" font-weight="600" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(wrapText(scene.narrationText, 34, 2), pad + 28, 1184, 44)}
+  </text>`;
+    }
+
     if (isHook) {
       return `
   <rect x="${pad}" y="860" width="${safeCardWidth}" height="320" rx="24" fill="${PALETTE.surface}" stroke="${accent}" stroke-width="2.5" />
