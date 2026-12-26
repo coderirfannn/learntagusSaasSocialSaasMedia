@@ -208,6 +208,7 @@ router.post(
         theme?: unknown;
         templateId?: unknown;
         includeLogo?: unknown;
+        includeAiImages?: unknown;
         voiceId?: unknown;
       };
       const rawAudioMode = bodyObj.audioMode ?? req.query["audioMode"];
@@ -235,6 +236,7 @@ router.post(
           ? bodyObj.templateId.trim()
           : "editorial_default";
       const includeLogo = bodyObj.includeLogo !== false;
+      const includeAiImages = bodyObj.includeAiImages === true;
       const voiceId =
         typeof bodyObj.voiceId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(bodyObj.voiceId.trim())
           ? bodyObj.voiceId.trim()
@@ -298,7 +300,7 @@ router.post(
               "Content-Type": "application/json",
               ...(workerSecret ? { Authorization: `Bearer ${workerSecret}` } : {}),
             },
-            body: JSON.stringify({ jobId: job.id, audioMode, fontFamily, motionMode, theme, templateId, includeLogo, voiceId }),
+            body: JSON.stringify({ jobId: job.id, audioMode, fontFamily, motionMode, theme, templateId, includeLogo, includeAiImages, voiceId }),
             signal: AbortSignal.timeout(55_000),
           });
           if (!dispatchRes.ok) {

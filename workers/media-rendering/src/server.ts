@@ -80,6 +80,7 @@ const server = http.createServer(async (req, res) => {
       theme: "light_editorial",
       templateId: "editorial_default",
       includeLogo: true,
+      includeAiImages: false,
     };
     try {
       const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
@@ -90,6 +91,7 @@ const server = http.createServer(async (req, res) => {
         theme?: unknown;
         templateId?: unknown;
         includeLogo?: unknown;
+        includeAiImages?: unknown;
         voiceId?: unknown;
       };
       if (typeof parsed.jobId === "string") {
@@ -102,6 +104,7 @@ const server = http.createServer(async (req, res) => {
         theme: normalizeRenderTheme(parsed.theme),
         templateId: normalizeRenderTemplate(parsed.templateId),
         includeLogo: parsed.includeLogo !== false,
+        includeAiImages: parsed.includeAiImages === true,
         voiceId: typeof parsed.voiceId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(parsed.voiceId.trim())
           ? parsed.voiceId.trim()
           : undefined,

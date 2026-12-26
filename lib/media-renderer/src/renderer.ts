@@ -211,6 +211,7 @@ export async function renderSlidesToPngs(params: {
   theme?: string;
   templateId?: string;
   logoUrl?: string | null;
+  includeAiImages?: boolean;
   voiceId?: string;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.slides].sort((a, b) => a.slideIndex - b.slideIndex);
@@ -375,6 +376,7 @@ export async function renderReelToMp4(params: {
   theme?: string;
   templateId?: string;
   logoUrl?: string | null;
+  includeAiImages?: boolean;
   voiceId?: string;
 }): Promise<RenderedArtifactFile[]> {
   const sorted = [...params.scenes].sort((a, b) => a.sceneIndex - b.sceneIndex);
@@ -405,20 +407,22 @@ export async function renderReelToMp4(params: {
     ? Math.max(5, audioResult.totalDurationSec)
     : Math.max(5, totalDurationMs / 1000);
 
-  // 2. Fetch crisp content-matched visuals in parallel (best-effort, memory-safe)
+  // 2. Fetch crisp content-matched visuals in parallel only when opted-in
   const baseSeed = Math.abs(
     params.coverHeadline.split("").reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7),
   );
-  const sceneVisuals = await Promise.all(
-    sorted.map((sc, idx) =>
-      fetchContentVisualDataUrl({
-        prompt: sc.visualCue?.trim() || `${sc.onScreenText || ""} ${sc.narrationText}`.slice(0, 180),
-        width: 1280,
-        height: 720,
-        seed: baseSeed + idx + 1,
-      }),
-    ),
-  );
+  const sceneVisuals: Array<string | null> = params.includeAiImages
+    ? await Promise.all(
+        sorted.map((sc, idx) =>
+          fetchContentVisualDataUrl({
+            prompt: sc.visualCue?.trim() || `${sc.onScreenText || ""} ${sc.narrationText}`.slice(0, 180),
+            width: 1280,
+            height: 720,
+            seed: baseSeed + idx + 1,
+          }),
+        ),
+      )
+    : [];
 
   // 3. Render Cover PNG (1080x1920)
   const coverFileName = "reel-cover.png";

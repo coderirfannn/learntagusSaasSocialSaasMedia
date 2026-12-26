@@ -49,6 +49,7 @@ export interface RenderOptions {
   theme?: RenderThemeId;
   templateId?: RenderTemplateId;
   includeLogo?: boolean;
+  includeAiImages?: boolean;
   voiceId?: string;
 }
 
@@ -163,6 +164,7 @@ export async function processRenderJob(
         theme: normalizeRenderTheme(options?.theme),
         templateId: normalizeRenderTemplate(options?.templateId),
         logoUrl,
+        includeAiImages: options?.includeAiImages === true,
         voiceId: options?.voiceId,
       });
     } else {
@@ -184,6 +186,7 @@ export async function processRenderJob(
         theme: normalizeRenderTheme(options?.theme),
         templateId: normalizeRenderTemplate(options?.templateId),
         logoUrl,
+        includeAiImages: options?.includeAiImages === true,
         voiceId: options?.voiceId,
       });
     }

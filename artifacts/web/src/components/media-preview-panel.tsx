@@ -83,6 +83,7 @@ export function MediaPreviewPanel({
   const [theme, setTheme] = useState<string>("light_editorial");
   const [templateId, setTemplateId] = useState<string>("editorial_default");
   const [includeLogo, setIncludeLogo] = useState<boolean>(true);
+  const [includeAiImages, setIncludeAiImages] = useState<boolean>(false);
   const [voiceId, setVoiceId] = useState<string>("1qEiC6qsybMkmnNdVMbK");
   const [customVoiceId, setCustomVoiceId] = useState<string>("");
   const [previewingVoice, setPreviewingVoice] = useState<boolean>(false);
@@ -206,6 +207,7 @@ export function MediaPreviewPanel({
       renderTheme,
       template,
       withLogo,
+      withAiImages,
       selectedVoiceId,
     }: {
       id: string;
@@ -215,6 +217,7 @@ export function MediaPreviewPanel({
       renderTheme: string;
       template: string;
       withLogo: boolean;
+      withAiImages: boolean;
       selectedVoiceId?: string;
     }) => {
       const res = await fetch(`/api/content/posts/${encodeURIComponent(id)}/render`, {
@@ -228,6 +231,7 @@ export function MediaPreviewPanel({
           theme: renderTheme,
           templateId: template,
           includeLogo: withLogo,
+          includeAiImages: withAiImages,
           ...(selectedVoiceId ? { voiceId: selectedVoiceId } : {}),
         }),
       });
@@ -439,6 +443,23 @@ export function MediaPreviewPanel({
             Logo
           </label>
 
+          {format === "reel" && (
+            <label
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium text-foreground select-none hover:bg-muted"
+              title="Generate content-matched AI visuals inside Reel scenes (crops bottom edge so zero watermark is visible)"
+            >
+              <input
+                type="checkbox"
+                data-testid="checkbox-include-ai-images"
+                disabled={isWorking}
+                checked={includeAiImages}
+                onChange={(e) => setIncludeAiImages(e.target.checked)}
+                className="h-3.5 w-3.5 accent-foreground"
+              />
+              AI Images
+            </label>
+          )}
+
           {previewData && assets.length > 0 && (
             <button
               type="button"
@@ -622,6 +643,7 @@ export function MediaPreviewPanel({
                 renderTheme: theme,
                 template: templateId,
                 withLogo: Boolean(savedLogoUrl && includeLogo),
+                withAiImages: format === "reel" && includeAiImages,
                 selectedVoiceId:
                   format === "reel" && audioMode !== "music"
                     ? voiceId === "__custom__"

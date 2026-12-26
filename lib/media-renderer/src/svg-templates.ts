@@ -979,7 +979,8 @@ export function renderReelSceneSvg(params: {
   <defs>
     <clipPath id="hookImgClip"><rect x="${pad}" y="790" width="${safeCardWidth}" height="460" rx="26" /></clipPath>
   </defs>
-  <image href="${escapeXml(cleanSceneImg)}" x="${pad}" y="790" width="${safeCardWidth}" height="460" clip-path="url(#hookImgClip)" preserveAspectRatio="xMidYMid slice" />
+  <!-- Oversize image height/width by ~16% inside clipPath to physically crop out any bottom/corner watermark -->
+  <image href="${escapeXml(cleanSceneImg)}" x="${pad - 24}" y="782" width="${safeCardWidth + 48}" height="545" clip-path="url(#hookImgClip)" preserveAspectRatio="xMidYMin slice" />
   <rect x="${pad}" y="790" width="${safeCardWidth}" height="460" rx="26" fill="#0B1120" opacity="0.48" stroke="${accent}" stroke-width="2.5" />
   <text x="${pad + 34}" y="856" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">QUICK BREAKDOWN</text>
   <text font-family="${uiFont}" font-size="38" font-weight="700" fill="#FFFFFF">
@@ -992,7 +993,8 @@ export function renderReelSceneSvg(params: {
   <defs>
     <clipPath id="sceneImgClip"><rect x="${pad}" y="790" width="${safeCardWidth}" height="320" rx="22" /></clipPath>
   </defs>
-  <image href="${escapeXml(cleanSceneImg)}" x="${pad}" y="790" width="${safeCardWidth}" height="320" clip-path="url(#sceneImgClip)" preserveAspectRatio="xMidYMid slice" />
+  <!-- Oversize image height/width by ~18% inside clipPath to physically crop out any bottom/corner watermark -->
+  <image href="${escapeXml(cleanSceneImg)}" x="${pad - 24}" y="782" width="${safeCardWidth + 48}" height="385" clip-path="url(#sceneImgClip)" preserveAspectRatio="xMidYMin slice" />
   <rect x="${pad}" y="790" width="${safeCardWidth}" height="320" rx="22" fill="none" stroke="${accent}" stroke-width="2.5" />
   <rect x="${pad}" y="1126" width="${safeCardWidth}" height="154" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <text font-family="${uiFont}" font-size="30" font-weight="600" fill="${PALETTE.ink}">
