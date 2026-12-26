@@ -340,110 +340,86 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   return header + events.join("\n") + "\n";
 }
 
-async function fetchWikipediaVisualUrl(query: string, usedUrls: Set<string>): Promise<string | null> {
-  try {
-    const clean = query
-      .replace(/[^a-zA-Z0-9\s]/g, " ")
-      .replace(/\b(the|and|for|with|your|this|that|how|why|what|stop|avoid|using|into|from)\b/gi, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .split(" ")
-      .slice(0, 3)
-      .join(" ");
-    if (!clean) return null;
+function sanitizeAiSvgGroup(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let cleaned = raw.trim();
+  if (!cleaned) return null;
+  // Unwrap outer <svg> if model included it
+  const innerMatch = cleaned.match(/^<svg[^>]*>([\s\S]*)<\/svg>$/i);
+  if (innerMatch) cleaned = `<g>${innerMatch[1]}</g>`;
+  if (!cleaned.startsWith("<g")) cleaned = `<g>${cleaned}</g>`;
+  // Strip any unsafe tags/attributes
+  cleaned = cleaned
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, "")
+    .replace(/\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*')/gi, "");
+  return cleaned.length > 20 ? cleaned : null;
+}
 
-    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=${encodeURIComponent(clean)}&gsrlimit=6&prop=pageimages&piprop=thumbnail|original&pithumbsize=1920`;
-    const res = await fetch(searchUrl, {
-      headers: { "User-Agent": "LearntagusStudio/1.0" },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as {
-      query?: {
-        pages?: Record<
-          string,
-          { thumbnail?: { source?: string; width?: number }; original?: { source?: string; width?: number } }
-        >;
+async function generateContentSceneSvgs(params: {
+  coverHeadline: string;
+  pillar: string;
+  scenes: ContentSceneInput[];
+}): Promise<Map<number, string>> {
+  const result = new Map<number, string>();
+  const apiKey = process.env["GEMINI_API_KEY"]?.trim();
+  if (!apiKey || params.scenes.length === 0) return result;
+
+  const sceneSummary = params.scenes
+    .map(
+      (s) =>
+        `Scene ${s.sceneIndex}: onScreen="${s.onScreenText || ""}", narration="${s.narrationText.slice(0, 140)}"`,
+    )
+    .join("\n");
+
+  const prompt = `Create custom, clean technical SVG visual diagrams (868x320 coordinate space) for each scene of this educational Reel:
+Topic: "${params.coverHeadline}" (${params.pillar})
+${sceneSummary}
+
+Return a STRICT JSON array of objects: [{"sceneIndex": 1, "svg": "<g>...</g>"}, ...]
+Rules for every "svg":
+- Must be a single <g>...</g> fitting cleanly inside 0 0 868 320 (leave 28px padding inside).
+- Draw real visual concepts matching that scene (boxes, arrows, stack frames, tree/graph nodes, comparison bars, memory blocks, flowcharts, icons).
+- Use dark-slate card palette: shapes in #1E293B/#334155, highlights in #38BDF8 (cyan), #10B981 (green), #E5484D (red), #F59E0B (amber), and crisp text in #F8FAFC using font-family="DejaVu Sans" or "DejaVu Sans Mono".
+- Keep labels short (1-3 words) so nothing overflows.
+- Use ONLY <g>, <rect>, <circle>, <line>, <path>, <polygon>, <text>. No <script>, no <image>, no markdown.`;
+
+  const models = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-3.1-flash-lite"];
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+          signal: AbortSignal.timeout(25_000),
+        },
+      );
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
-    };
-    const pages = Object.values(json.query?.pages ?? {});
-    for (const p of pages) {
-      const candidate = p.thumbnail?.source || p.original?.source;
-      if (
-        candidate &&
-        !candidate.toLowerCase().endsWith(".svg") &&
-        !usedUrls.has(candidate)
-      ) {
-        usedUrls.add(candidate);
-        return candidate;
+      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      const parsed = JSON.parse(rawText) as Array<{ sceneIndex?: number; svg?: string }>;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item.sceneIndex === "number") {
+            const safeSvg = sanitizeAiSvgGroup(item.svg);
+            if (safeSvg) result.set(item.sceneIndex, safeSvg);
+          }
+        }
+        if (result.size > 0) return result;
       }
+    } catch {
+      // try next model
     }
-    return null;
-  } catch {
-    return null;
   }
-}
-
-async function fetchImageAsDataUrl(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": "LearntagusStudio/1.0" },
-      signal: AbortSignal.timeout(12_000),
-    });
-    if (!res.ok) return null;
-    const ctype = res.headers.get("content-type") || "image/jpeg";
-    if (!ctype.startsWith("image/")) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 4096) return null;
-    return `data:${ctype.split(";")[0]};base64,${buf.toString("base64")}`;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchContentVisualDataUrl(params: {
-  prompt: string;
-  fallbackQuery: string;
-  usedUrls: Set<string>;
-  width: number;
-  height: number;
-  seed: number;
-  allowPollinationsFallback?: boolean;
-}): Promise<string | null> {
-  // 1. Primary: High-res (1920px) Wikipedia / Wikimedia Commons educational images & diagrams (no 402 rate limit)
-  const wikiUrl = await fetchWikipediaVisualUrl(params.prompt, params.usedUrls);
-  if (wikiUrl) {
-    const dataUrl = await fetchImageAsDataUrl(wikiUrl);
-    if (dataUrl) return dataUrl;
-  }
-  const fallbackWikiUrl = await fetchWikipediaVisualUrl(params.fallbackQuery, params.usedUrls);
-  if (fallbackWikiUrl) {
-    const dataUrl = await fetchImageAsDataUrl(fallbackWikiUrl);
-    if (dataUrl) return dataUrl;
-  }
-
-  // 2. Optional Pollinations fallback (if POLLINATIONS_API_KEY is set or first scene best-effort)
-  const pollinationsKey = process.env["POLLINATIONS_API_KEY"]?.trim();
-  if (!pollinationsKey && !params.allowPollinationsFallback) return null;
-
-  try {
-    const cleanPrompt = params.prompt.replace(/\s+/g, " ").trim().slice(0, 260);
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(
-      `Ultra-sharp 4K editorial tech 3D illustration, studio lighting, crisp detail, no text, no watermark: ${cleanPrompt}`,
-    )}?width=${params.width}&height=${params.height}&nologo=true&enhance=true&seed=${params.seed}`;
-    const res = await fetch(url, {
-      headers: pollinationsKey ? { Authorization: `Bearer ${pollinationsKey}` } : undefined,
-      signal: AbortSignal.timeout(18_000),
-    });
-    if (!res.ok) return null;
-    const ctype = res.headers.get("content-type") || "image/jpeg";
-    if (!ctype.startsWith("image/")) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 4096) return null;
-    return `data:${ctype.split(";")[0]};base64,${buf.toString("base64")}`;
-  } catch {
-    return null;
-  }
+  return result;
 }
 
 export async function renderReelToMp4(params: {
@@ -490,27 +466,14 @@ export async function renderReelToMp4(params: {
     ? Math.max(5, audioResult.totalDurationSec)
     : Math.max(5, totalDurationMs / 1000);
 
-  // 2. Fetch crisp content-matched visuals when opted-in
-  const baseSeed = Math.abs(
-    params.coverHeadline.split("").reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7),
-  );
-  const usedUrls = new Set<string>();
-  const sceneVisuals: Array<string | null> = [];
-  if (params.includeAiImages) {
-    for (let idx = 0; idx < sorted.length; idx++) {
-      const sc = sorted[idx]!;
-      const img = await fetchContentVisualDataUrl({
-        prompt: sc.onScreenText?.trim() || sc.visualCue?.trim() || sc.narrationText.slice(0, 140),
-        fallbackQuery: `${params.coverHeadline} ${params.pillar}`,
-        usedUrls,
-        width: 1280,
-        height: 720,
-        seed: baseSeed + idx + 1,
-        allowPollinationsFallback: idx === 0,
-      });
-      sceneVisuals.push(img);
-    }
-  }
+  // 2. Generate custom on-topic 4K vector SVG diagrams per scene via Gemini when opted-in
+  const sceneSvgMap = params.includeAiImages
+    ? await generateContentSceneSvgs({
+        coverHeadline: params.coverHeadline,
+        pillar: params.pillar,
+        scenes: sorted,
+      })
+    : new Map<number, string>();
 
   // 3. Render Cover PNG (1080x1920)
   const coverFileName = "reel-cover.png";
@@ -525,7 +488,7 @@ export async function renderReelToMp4(params: {
     theme: params.theme,
     templateId: params.templateId,
     logoUrl: params.logoUrl,
-    coverImageDataUrl: sceneVisuals[0] ?? null,
+    coverImageDataUrl: null,
   });
   await rasterizeSvgToPng(coverSvg, coverPath, 1080, 1920);
   const [coverStat, coverChecksum] = await Promise.all([
@@ -551,7 +514,7 @@ export async function renderReelToMp4(params: {
       templateId: params.templateId,
       logoUrl: params.logoUrl,
       hideStaticSubtitle: true,
-      sceneImageDataUrl: sceneVisuals[i] ?? null,
+      sceneImageDataUrl: sceneSvgMap.get(scene.sceneIndex) ?? null,
     });
     await rasterizeSvgToPng(svg, sceneFile, 1080, 1920);
     scenePaths.push({

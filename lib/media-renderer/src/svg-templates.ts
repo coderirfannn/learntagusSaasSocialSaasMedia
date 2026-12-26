@@ -967,13 +967,28 @@ export function renderReelSceneSvg(params: {
       .join("")}
   </text>`;
 
-  // Rich middle visual block when scene matches Hook / Image / Comparison / Code / Flow
+  // Rich middle visual block when scene matches Hook / AI Vector Diagram / Image / Comparison / Code / Flow
+  const cleanVectorDiagram =
+    typeof sceneImageDataUrl === "string" && sceneImageDataUrl.trim().startsWith("<g")
+      ? sceneImageDataUrl.trim()
+      : null;
   const cleanSceneImg =
     typeof sceneImageDataUrl === "string" && sceneImageDataUrl.startsWith("data:image/")
       ? sceneImageDataUrl
       : null;
 
   const renderDynamicMiddleVisual = (): string | null => {
+    if (cleanVectorDiagram) {
+      return `
+  <rect x="${pad}" y="790" width="${safeCardWidth}" height="320" rx="22" fill="#0F172A" stroke="${accent}" stroke-width="2.5" />
+  <svg x="${pad}" y="790" width="${safeCardWidth}" height="320" viewBox="0 0 868 320">
+    ${cleanVectorDiagram}
+  </svg>
+  <rect x="${pad}" y="1126" width="${safeCardWidth}" height="154" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="30" font-weight="600" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(wrapText(scene.narrationText, 34, 2), pad + 28, 1184, 44)}
+  </text>`;
+    }
     if (isHook && cleanSceneImg) {
       return `
   <defs>
