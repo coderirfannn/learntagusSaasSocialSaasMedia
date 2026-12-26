@@ -12,6 +12,7 @@ import {
   publishingJobsTable,
   automationRunsTable,
   automationEventsTable,
+  aiUsageLogsTable,
   type ContentPost,
   type ContentVersion,
 } from "@workspace/db";
@@ -654,6 +655,18 @@ export async function generateContentPost(params: {
       createdBy: params.userId,
     });
 
+    await db.insert(aiUsageLogsTable).values({
+      workspaceId: params.workspaceId,
+      contentPostId: post.id,
+      postTitle: generated.content.title,
+      operation: "content_generation",
+      provider: generated.providerUsed,
+      model: generated.modelUsed,
+      inputTokens: generated.usage?.inputTokens ?? 0,
+      outputTokens: generated.usage?.outputTokens ?? 0,
+      totalTokens: generated.usage?.totalTokens ?? 0,
+    });
+
     // Mark topic as used
     await db
       .update(contentTopicsTable)
@@ -877,6 +890,18 @@ export async function regenerateContentPost(params: {
     aiProvider: generated.providerUsed,
     aiModel: generated.modelUsed,
     createdBy: params.userId,
+  });
+
+  await db.insert(aiUsageLogsTable).values({
+    workspaceId: params.workspaceId,
+    contentPostId: post.id,
+    postTitle: generated.content.title,
+    operation: "content_regeneration",
+    provider: generated.providerUsed,
+    model: generated.modelUsed,
+    inputTokens: generated.usage?.inputTokens ?? 0,
+    outputTokens: generated.usage?.outputTokens ?? 0,
+    totalTokens: generated.usage?.totalTokens ?? 0,
   });
 
   return getContentPostDetail(params.workspaceId, post.id);

@@ -23,6 +23,7 @@ import {
   renderJobsTable,
   automationRunsTable,
   automationEventsTable,
+  aiUsageLogsTable,
   type RenderJob,
 } from "@workspace/db";
 import type { ContentSlideInput } from "@workspace/content-schemas";
@@ -242,6 +243,41 @@ export async function processRenderJob(
           mediaAssetId: asset.id,
           role: file.role,
           sortOrder: file.sortOrder,
+        });
+      }
+
+      const meta = (file.licenseMetadata ?? {}) as {
+        ttsModel?: string;
+        ttsCharactersUsed?: number;
+        diagramAiUsage?: {
+          model?: string;
+          inputTokens?: number;
+          outputTokens?: number;
+          totalTokens?: number;
+        };
+      };
+      if (meta.ttsCharactersUsed && meta.ttsCharactersUsed > 0) {
+        await db.insert(aiUsageLogsTable).values({
+          workspaceId: job.workspaceId,
+          contentPostId: post.id,
+          postTitle: version.title,
+          operation: "elevenlabs_tts",
+          provider: "elevenlabs",
+          model: meta.ttsModel || "eleven_multilingual_v2",
+          charactersUsed: meta.ttsCharactersUsed,
+        });
+      }
+      if (meta.diagramAiUsage?.model) {
+        await db.insert(aiUsageLogsTable).values({
+          workspaceId: job.workspaceId,
+          contentPostId: post.id,
+          postTitle: version.title,
+          operation: "reel_svg_diagrams",
+          provider: "gemini",
+          model: meta.diagramAiUsage.model,
+          inputTokens: meta.diagramAiUsage.inputTokens ?? 0,
+          outputTokens: meta.diagramAiUsage.outputTokens ?? 0,
+          totalTokens: meta.diagramAiUsage.totalTokens ?? 0,
         });
       }
     }

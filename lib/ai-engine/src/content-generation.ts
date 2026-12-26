@@ -42,6 +42,7 @@ export interface GenerateContentOutput {
   qaReport: QaReport;
   providerUsed: SupportedAIProvider;
   modelUsed: string;
+  usage?: { inputTokens: number; outputTokens: number; totalTokens: number };
 }
 
 function extractJsonObject(raw: string): unknown {
@@ -314,6 +315,7 @@ Return a single JSON object matching this exact schema:
       qaReport,
       providerUsed: completion.provider,
       modelUsed: completion.model,
+      usage: completion.usage,
     };
   }
 }

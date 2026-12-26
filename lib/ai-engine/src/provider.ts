@@ -10,10 +10,17 @@ export interface StructuredCompletionRequest {
   maxTokens?: number;
 }
 
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+}
+
 export interface StructuredCompletionResponse {
   content: string;
   provider: SupportedAIProvider;
   model: string;
+  usage?: TokenUsage;
 }
 
 export interface AIProvider {
@@ -228,6 +235,11 @@ async function callGemini(params: {
         candidates?: Array<{
           content?: { parts?: Array<{ text?: string }> };
         }>;
+        usageMetadata?: {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+          totalTokenCount?: number;
+        };
       };
       const content = json.candidates?.[0]?.content?.parts
         ?.map((p) => p.text ?? "")
@@ -237,7 +249,17 @@ async function callGemini(params: {
       if (!content) {
         throw new Error(`Gemini (${model}) returned an empty response.`);
       }
-      return { content, provider: "gemini", model };
+      const um = json.usageMetadata;
+      const usage: TokenUsage | undefined = um
+        ? {
+            inputTokens: um.promptTokenCount ?? 0,
+            outputTokens: um.candidatesTokenCount ?? 0,
+            totalTokens:
+              um.totalTokenCount ??
+              (um.promptTokenCount ?? 0) + (um.candidatesTokenCount ?? 0),
+          }
+        : undefined;
+      return { content, provider: "gemini", model, usage };
     }
 
     const errText = await res.text().catch(() => "");

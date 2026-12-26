@@ -361,10 +361,13 @@ async function generateContentSceneSvgs(params: {
   coverHeadline: string;
   pillar: string;
   scenes: ContentSceneInput[];
-}): Promise<Map<number, string>> {
-  const result = new Map<number, string>();
+}): Promise<{
+  svgs: Map<number, string>;
+  aiUsage?: { model: string; inputTokens: number; outputTokens: number; totalTokens: number };
+}> {
+  const svgs = new Map<number, string>();
   const apiKey = process.env["GEMINI_API_KEY"]?.trim();
-  if (!apiKey || params.scenes.length === 0) return result;
+  if (!apiKey || params.scenes.length === 0) return { svgs };
 
   const sceneSummary = params.scenes
     .map(
@@ -403,6 +406,11 @@ Rules for every "svg":
       if (!res.ok) continue;
       const json = (await res.json()) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        usageMetadata?: {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+          totalTokenCount?: number;
+        };
       };
       const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
       const parsed = JSON.parse(rawText) as Array<{ sceneIndex?: number; svg?: string }>;
@@ -410,16 +418,31 @@ Rules for every "svg":
         for (const item of parsed) {
           if (typeof item.sceneIndex === "number") {
             const safeSvg = sanitizeAiSvgGroup(item.svg);
-            if (safeSvg) result.set(item.sceneIndex, safeSvg);
+            if (safeSvg) svgs.set(item.sceneIndex, safeSvg);
           }
         }
-        if (result.size > 0) return result;
+        if (svgs.size > 0) {
+          const um = json.usageMetadata;
+          return {
+            svgs,
+            aiUsage: um
+              ? {
+                  model,
+                  inputTokens: um.promptTokenCount ?? 0,
+                  outputTokens: um.candidatesTokenCount ?? 0,
+                  totalTokens:
+                    um.totalTokenCount ??
+                    (um.promptTokenCount ?? 0) + (um.candidatesTokenCount ?? 0),
+                }
+              : { model, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          };
+        }
       }
     } catch {
       // try next model
     }
   }
-  return result;
+  return { svgs };
 }
 
 export async function renderReelToMp4(params: {
@@ -467,13 +490,14 @@ export async function renderReelToMp4(params: {
     : Math.max(5, totalDurationMs / 1000);
 
   // 2. Generate custom on-topic 4K vector SVG diagrams per scene via Gemini when opted-in
-  const sceneSvgMap = params.includeAiImages
+  const svgGen = params.includeAiImages
     ? await generateContentSceneSvgs({
         coverHeadline: params.coverHeadline,
         pillar: params.pillar,
         scenes: sorted,
       })
-    : new Map<number, string>();
+    : { svgs: new Map<number, string>(), aiUsage: undefined };
+  const sceneSvgMap = svgGen.svgs;
 
   // 3. Render Cover PNG (1080x1920)
   const coverFileName = "reel-cover.png";
@@ -703,8 +727,13 @@ export async function renderReelToMp4(params: {
         template: "learntagus-vertical-v1",
         audioOrigin: audioResult?.audioOrigin ?? "synthesized_original_sine_chord",
         ...(audioResult?.voiceId
-          ? { voiceId: audioResult.voiceId, ttsModel: audioResult.ttsModel }
+          ? {
+              voiceId: audioResult.voiceId,
+              ttsModel: audioResult.ttsModel,
+              ttsCharactersUsed: sorted.reduce((acc, s) => acc + s.narrationText.trim().length, 0),
+            }
           : {}),
+        ...(svgGen.aiUsage ? { diagramAiUsage: svgGen.aiUsage } : {}),
         license: "royalty_free_original",
       },
     },

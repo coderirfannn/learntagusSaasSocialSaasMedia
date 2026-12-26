@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, RefreshCw, Loader2, ExternalLink, TrendingUp, Users, Eye, Heart, Bookmark, Share2, Link2Off } from "lucide-react";
+import { BarChart3, RefreshCw, Loader2, ExternalLink, TrendingUp, Users, Eye, Heart, Bookmark, Share2, Link2Off, Cpu, Mic } from "lucide-react";
 import { Link } from "wouter";
 import { getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 import { PageHeader, Panel, StatusPill, Bone, EmptyNote, ErrorBlock } from "@/components/kit";
@@ -88,7 +88,70 @@ interface AnalyticsOverview {
   }>;
 }
 
+interface AiUsageSummary {
+  activeModels: {
+    draftsAndResearch: string;
+    reelDiagrams: string;
+    voiceover: string;
+  };
+  elevenLabs: {
+    configured: boolean;
+    tier?: string;
+    characterCount?: number;
+    characterLimit?: number;
+    nextResetAt?: string | null;
+  };
+  totals: {
+    totalInputTokens: number;
+    totalOutputTokens: number;
+    totalTokens: number;
+    totalCharactersUsed: number;
+    loggedCalls: number;
+  };
+  byModel: Array<{
+    provider: string;
+    model: string;
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    charactersUsed: number;
+  }>;
+  logs: Array<{
+    id: string;
+    contentPostId: string | null;
+    postTitle: string;
+    operation: string;
+    provider: string;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    charactersUsed: number;
+    createdAt: string;
+  }>;
+  recentVersions: Array<{
+    postId: string;
+    format: string;
+    title: string;
+    aiProvider: string | null;
+    aiModel: string | null;
+    versionNumber: number;
+    createdAt: string;
+  }>;
+}
+
 const OVERVIEW_KEY = ["/api/analytics/overview"] as const;
+const AI_USAGE_KEY = ["/api/analytics/ai-usage"] as const;
+
+async function fetchAiUsage(): Promise<AiUsageSummary> {
+  const res = await fetch("/api/analytics/ai-usage", { credentials: "include" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Failed to load AI usage (${res.status})`);
+  }
+  return res.json();
+}
 
 async function fetchOverview(): Promise<AnalyticsOverview> {
   const res = await fetch("/api/analytics/overview", { credentials: "include" });
@@ -137,10 +200,15 @@ function MetricCard({ label, value, hint, icon }: { label: string; value: string
 export default function AnalyticsPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [platformFilter, setPlatformFilter] = useState<"all" | "instagram" | "youtube">("all");
+  const [platformFilter, setPlatformFilter] = useState<"all" | "instagram" | "youtube" | "ai_usage">("all");
   const overview = useQuery({
     queryKey: OVERVIEW_KEY,
     queryFn: fetchOverview,
+  });
+  const aiUsage = useQuery({
+    queryKey: AI_USAGE_KEY,
+    queryFn: fetchAiUsage,
+    enabled: platformFilter === "ai_usage",
   });
 
   const sync = useMutation({
@@ -249,6 +317,7 @@ export default function AnalyticsPage() {
                 { id: "all", label: "All Platforms" },
                 { id: "instagram", label: "Instagram" },
                 { id: "youtube", label: "YouTube Shorts" },
+                { id: "ai_usage", label: "AI & ElevenLabs Usage" },
               ] as const
             ).map((tab) => (
               <button
@@ -267,6 +336,159 @@ export default function AnalyticsPage() {
             ))}
           </div>
 
+          {platformFilter === "ai_usage" ? (
+            <div className="space-y-6">
+              {aiUsage.isLoading ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[0, 1, 2, 3].map((i) => <Bone key={i} className="h-28" />)}
+                </div>
+              ) : aiUsage.isError || !aiUsage.data ? (
+                <ErrorBlock
+                  message={apiErrorMessage(aiUsage.error, "Could not load AI & ElevenLabs usage.")}
+                  onRetry={() => aiUsage.refetch()}
+                />
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <MetricCard
+                      label="Active AI Model"
+                      value={aiUsage.data.activeModels.draftsAndResearch.split(" ")[0] || "gemini"}
+                      hint={`Diagrams: ${aiUsage.data.activeModels.reelDiagrams}`}
+                      icon={<Cpu className="h-4 w-4" />}
+                    />
+                    <MetricCard
+                      label="Logged AI Tokens"
+                      value={fmtNum(aiUsage.data.totals.totalTokens)}
+                      hint={`In: ${fmtNum(aiUsage.data.totals.totalInputTokens)} · Out: ${fmtNum(aiUsage.data.totals.totalOutputTokens)}`}
+                      icon={<TrendingUp className="h-4 w-4" />}
+                    />
+                    <MetricCard
+                      label="ElevenLabs Quota"
+                      value={
+                        aiUsage.data.elevenLabs.characterCount != null && aiUsage.data.elevenLabs.characterLimit != null
+                          ? `${fmtNum(aiUsage.data.elevenLabs.characterCount)} / ${fmtNum(aiUsage.data.elevenLabs.characterLimit)}`
+                          : aiUsage.data.elevenLabs.configured
+                            ? "Connected"
+                            : "Not set"
+                      }
+                      hint={
+                        aiUsage.data.elevenLabs.tier
+                          ? `Tier: ${aiUsage.data.elevenLabs.tier}${aiUsage.data.elevenLabs.nextResetAt ? ` · resets ${fmtIst(aiUsage.data.elevenLabs.nextResetAt, { day: "2-digit", month: "short" })}` : ""}`
+                          : aiUsage.data.activeModels.voiceover
+                      }
+                      icon={<Mic className="h-4 w-4" />}
+                    />
+                    <MetricCard
+                      label="TTS Chars (Logged)"
+                      value={fmtNum(aiUsage.data.totals.totalCharactersUsed)}
+                      hint={`${aiUsage.data.totals.loggedCalls} tracked operation(s)`}
+                      icon={<BarChart3 className="h-4 w-4" />}
+                    />
+                  </div>
+
+                  {aiUsage.data.byModel.length > 0 && (
+                    <Panel title="Usage by Model & Provider" eyebrow="Token & character breakdown">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-[12.5px]">
+                          <thead>
+                            <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground font-mono">
+                              <th className="py-2 pr-4">Provider</th>
+                              <th className="py-2 px-3">Model</th>
+                              <th className="py-2 px-3 text-right">Calls</th>
+                              <th className="py-2 px-3 text-right">Input Tokens</th>
+                              <th className="py-2 px-3 text-right">Output Tokens</th>
+                              <th className="py-2 px-3 text-right">Total Tokens</th>
+                              <th className="py-2 pl-3 text-right">TTS Chars</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {aiUsage.data.byModel.map((m) => (
+                              <tr key={`${m.provider}:${m.model}`}>
+                                <td className="py-2.5 pr-4 font-mono uppercase text-[11px]">{m.provider}</td>
+                                <td className="py-2.5 px-3 font-mono text-[12px] font-medium">{m.model}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tnum">{m.calls}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tnum">{fmtNum(m.inputTokens)}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tnum">{fmtNum(m.outputTokens)}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tnum font-semibold">{fmtNum(m.totalTokens)}</td>
+                                <td className="py-2.5 pl-3 text-right font-mono tnum">{fmtNum(m.charactersUsed)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </Panel>
+                  )}
+
+                  <Panel title="Video & Post-wise AI / ElevenLabs History" eyebrow="Per-generation log">
+                    {!aiUsage.data.logs.length ? (
+                      <EmptyNote title="No token logs recorded yet">
+                        New drafts, Reel diagrams, and ElevenLabs voiceovers generated from now on will appear here with exact token and character counts.
+                      </EmptyNote>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-[12.5px]">
+                          <thead>
+                            <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground font-mono">
+                              <th className="py-2.5 pr-4">Video / Post</th>
+                              <th className="py-2.5 px-3">Operation</th>
+                              <th className="py-2.5 px-3">Model</th>
+                              <th className="py-2.5 px-3 text-right">Tokens</th>
+                              <th className="py-2.5 px-3 text-right">TTS Chars</th>
+                              <th className="py-2.5 pl-3 text-right">Time (IST)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {aiUsage.data.logs.map((l) => (
+                              <tr key={l.id} className="hover:bg-muted/40">
+                                <td className="py-2.5 pr-4 max-w-[260px] truncate font-medium">{l.postTitle}</td>
+                                <td className="py-2.5 px-3 font-mono text-[11px]">{l.operation}</td>
+                                <td className="py-2.5 px-3 font-mono text-[11px]">{l.provider}/{l.model}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tnum">{l.totalTokens > 0 ? fmtNum(l.totalTokens) : "—"}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tnum">{l.charactersUsed > 0 ? fmtNum(l.charactersUsed) : "—"}</td>
+                                <td className="py-2.5 pl-3 text-right font-mono text-[11px] text-muted-foreground">
+                                  {fmtIst(l.createdAt, { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Panel>
+
+                  <Panel title="Recent Content Model History" eyebrow="Existing generated versions">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-[12.5px]">
+                        <thead>
+                          <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground font-mono">
+                            <th className="py-2 pr-4">Post Title</th>
+                            <th className="py-2 px-3">Format</th>
+                            <th className="py-2 px-3">Version</th>
+                            <th className="py-2 px-3">AI Model</th>
+                            <th className="py-2 pl-3 text-right">Created (IST)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/70">
+                          {aiUsage.data.recentVersions.map((rv, idx) => (
+                            <tr key={`${rv.postId}-${rv.versionNumber}-${idx}`}>
+                              <td className="py-2.5 pr-4 max-w-[260px] truncate font-medium">{rv.title}</td>
+                              <td className="py-2.5 px-3 font-mono text-[11px]">{formatLabel(rv.format)}</td>
+                              <td className="py-2.5 px-3 font-mono text-[11px]">v{rv.versionNumber}</td>
+                              <td className="py-2.5 px-3 font-mono text-[11px]">{rv.aiProvider ? `${rv.aiProvider}/${rv.aiModel ?? "unknown"}` : "manual"}</td>
+                              <td className="py-2.5 pl-3 text-right font-mono text-[11px] text-muted-foreground">
+                                {fmtIst(rv.createdAt, { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Panel>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
               label={platformFilter === "youtube" ? "Subscribers" : platformFilter === "instagram" ? "Followers" : "Followers & Subscribers"}
@@ -430,6 +652,8 @@ export default function AnalyticsPage() {
               </ul>
             )}
           </Panel>
+            </>
+          )}
         </div>
       )}
     </div>

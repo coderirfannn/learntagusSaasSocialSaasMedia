@@ -2,6 +2,7 @@ import {
   pgTable,
   uuid,
   text,
+  integer,
   timestamp,
   unique,
   index,
@@ -125,3 +126,28 @@ export type SocialAccount = typeof socialAccountsTable.$inferSelect;
 export type SocialCredential = typeof socialCredentialsTable.$inferSelect;
 export type OAuthState = typeof oauthStatesTable.$inferSelect;
 export type ContentApproval = typeof contentApprovalsTable.$inferSelect;
+
+export const aiUsageLogsTable = pgTable(
+  "ai_usage_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspacesTable.id, { onDelete: "cascade" }),
+    contentPostId: uuid("content_post_id"),
+    postTitle: text("post_title"),
+    operation: text("operation").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    totalTokens: integer("total_tokens").notNull().default(0),
+    charactersUsed: integer("characters_used").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_ai_usage_logs_ws_created").on(table.workspaceId, table.createdAt),
+  ],
+);
+
+export type AiUsageLog = typeof aiUsageLogsTable.$inferSelect;
