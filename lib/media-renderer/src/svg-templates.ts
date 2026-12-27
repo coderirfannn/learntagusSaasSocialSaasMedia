@@ -1107,6 +1107,9 @@ export function renderReelSceneSvg(params: {
 
   if (templateId === "terminal_card") {
     const winW = W - 128;
+    const gutterNums = [1, 2, 3, 4, 5, 6, 7, 8]
+      .map((n, idx) => `<text x="108" y="${336 + idx * 112}" font-family="DejaVu Sans Mono" font-size="20" fill="${PALETTE.subtle}" opacity="0.55">${String(n).padStart(2, "0")}</text>`)
+      .join("");
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
@@ -1117,38 +1120,43 @@ export function renderReelSceneSvg(params: {
   <text x="${W - 104}" y="156" text-anchor="end" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accent}">${stepBadge}</text>
   <rect x="104" y="182" width="${W - 208}" height="6" rx="3" fill="${PALETTE.border}" />
   <rect x="104" y="182" width="${Math.round(((W - 208) * scene.sceneIndex) / Math.max(1, totalScenes))}" height="6" rx="3" fill="${accent}" />
+  <line x1="156" y1="220" x2="156" y2="${H - 220}" stroke="${PALETTE.border}" stroke-width="1.5" opacity="0.7" />
+  ${gutterNums}
 
-  <text font-family="${uiFont}" font-size="66" font-weight="700" fill="${PALETTE.ink}">
-    ${renderMultilineTspan(heroLines, 104, 340, 84)}
+  <text x="182" y="290" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">&gt; ${escapeXml(formatPillarLabel(pillar))}</text>
+  <text font-family="${uiFont}" font-size="62" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(heroLines, 182, 365, 80)}
   </text>
-  ${dynamicMiddle ?? `<rect x="104" y="790" width="${W - 240}" height="430" rx="20" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-  <text x="138" y="850" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">// ${isFinal ? "TAKEAWAY" : "KEY POINT"}</text>
-  <text font-family="${uiFont}" font-size="37" font-weight="500" fill="${PALETTE.ink}">
-    ${renderMultilineTspan(narrationLines, 138, 920, 54)}
+  ${dynamicMiddle ?? `<rect x="182" y="790" width="${W - 318}" height="430" rx="20" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text x="214" y="850" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">// ${isFinal ? "TAKEAWAY" : "KEY POINT"}</text>
+  <text font-family="${uiFont}" font-size="35" font-weight="500" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(narrationLines, 214, 920, 52)}
   </text>`}
   ${subtitleBlock}
 </svg>`;
   }
 
   if (templateId === "bento_highlight") {
+    const leftTileW = 190;
+    const rightTileW = W - pad * 2 - leftTileW - 20;
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
-  ${renderBrandHeaderText({ x: pad, y: 132, brandName, logoUrl, fontFamily: uiFont, fontSize: 28, fill: PALETTE.ink, logoSize: 40 })}
-  <rect x="${W - pad - 132}" y="96" width="132" height="46" rx="23" fill="${accentSoft}" />
-  <text x="${W - pad - 66}" y="126" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${stepBadge}</text>
+  <rect x="${pad}" y="110" width="${leftTileW}" height="150" rx="26" fill="${accent}" />
+  <text x="${pad + leftTileW / 2}" y="198" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="64" font-weight="700" fill="#FFFFFF">${String(scene.sceneIndex).padStart(2, "0")}</text>
+  <rect x="${pad + leftTileW + 20}" y="110" width="${rightTileW}" height="150" rx="26" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  ${renderBrandHeaderText({ x: pad + leftTileW + 48, y: 170, brandName, logoUrl, fontFamily: uiFont, fontSize: 26, fill: PALETTE.ink, logoSize: 36 })}
+  <text x="${pad + leftTileW + 48}" y="226" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}</text>
 
-  <rect x="${pad}" y="190" width="${W - pad * 2}" height="580" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
-  <rect x="${pad + 34}" y="232" width="${Math.min(460, formatPillarLabel(pillar).length * 15 + 42)}" height="42" rx="21" fill="${accentSoft}" />
-  <text x="${pad + 54}" y="259" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}</text>
-  <text font-family="${uiFont}" font-size="68" font-weight="700" fill="${PALETTE.ink}">
-    ${renderMultilineTspan(heroLines, pad + 34, 360, 84)}
+  <rect x="${pad}" y="284" width="${W - pad * 2}" height="480" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="66" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(heroLines, pad + 34, 410, 82)}
   </text>
 
-  ${dynamicMiddle ?? `<rect x="${pad}" y="800" width="${safeCardWidth}" height="480" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
-  <text x="${pad + 34}" y="864" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${isFinal ? "FINAL TAKEAWAY" : "KEY POINT"}</text>
+  ${dynamicMiddle ?? `<rect x="${pad}" y="790" width="${safeCardWidth}" height="480" rx="28" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text x="${pad + 34}" y="854" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${isFinal ? "FINAL TAKEAWAY" : "KEY POINT"}</text>
   <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">
-    ${renderMultilineTspan(narrationLines, pad + 34, 936, 56)}
+    ${renderMultilineTspan(narrationLines, pad + 34, 926, 56)}
   </text>`}
   ${subtitleBlock}
 </svg>`;
@@ -1197,15 +1205,19 @@ export function renderReelSceneSvg(params: {
   }
 
   if (templateId === "learner_notes") {
+    const ruledLines = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+      .map((idx) => `<line x1="0" y1="${260 + idx * 110}" x2="${W}" y2="${260 + idx * 110}" stroke="${PALETTE.border}" stroke-width="1.5" opacity="0.55" />`)
+      .join("");
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
-  ${renderConcentricRings(W - 100, H - 360, PALETTE.ink, 0.05)}
-  ${renderBrandHeaderText({ x: pad, y: 136, brandName: `${brandName.toUpperCase()} / NOTES`, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, logoSize: 38 })}
+  ${ruledLines}
+  <line x1="62" y1="0" x2="62" y2="${H}" stroke="${accent}" stroke-width="3" opacity="0.55" />
+  ${renderBrandHeaderText({ x: pad + 10, y: 136, brandName: `${brandName.toUpperCase()} / NOTES`, logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, logoSize: 38 })}
   <text x="${W - pad}" y="136" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.ink}">${stepBadge}</text>
   <path d="M ${W - pad - 72} 250 L ${W - pad} 250 L ${W - pad} 322 M ${W - pad} 250 L ${W - pad - 80} 330" fill="none" stroke="${accent}" stroke-width="14" stroke-linecap="round" />
-  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 420, 88)}</text>
-  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 880, 56)}</text>`}
+  <text font-family="${uiFont}" font-size="68" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad + 10, 420, 86)}</text>
+  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad + 10, 880, 56)}</text>`}
   ${subtitleBlock}
 </svg>`;
   }
@@ -1216,9 +1228,10 @@ export function renderReelSceneSvg(params: {
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
   ${renderBrandHeaderText({ x: pad, y: 136, brandName: brandName.toUpperCase(), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, logoSize: 38 })}
   <text x="${W - pad}" y="136" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${stepBadge}</text>
-  <rect x="0" y="220" width="${W - 72}" height="${H - 460}" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
+  <rect x="44" y="238" width="${W - 104}" height="${H - 470}" rx="12" fill="${PALETTE.border}" opacity="0.55" />
+  <rect x="28" y="220" width="${W - 104}" height="${H - 470}" rx="12" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="2" />
   <path d="M ${W - 210} 180 v 150 a 34 34 0 0 0 68 0 v -130 a 22 22 0 0 0 -44 0 v 110" fill="none" stroke="${accent}" stroke-width="10" stroke-linecap="round" />
-  <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 390, 88)}</text>
+  <text font-family="${uiFont}" font-size="68" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 390, 86)}</text>
   ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="38" fill="${PALETTE.muted}">${renderMultilineTspan(narrationLines, pad, 860, 56)}</text>`}
   ${subtitleBlock}
 </svg>`;
@@ -1230,10 +1243,14 @@ export function renderReelSceneSvg(params: {
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
   <rect x="${pad}" y="${pad}" width="${W - pad * 2}" height="${H - pad * 2}" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <rect x="${pad + 14}" y="${pad + 14}" width="${W - (pad + 14) * 2}" height="${H - (pad + 14) * 2}" fill="none" stroke="${PALETTE.border}" stroke-width="1" />
   ${cleanLogo ? `<image href="${escapeXml(cleanLogo)}" x="${W / 2 - 24}" y="136" width="48" height="48" preserveAspectRatio="xMidYMid meet" />` : ""}
   <text x="${W / 2}" y="236" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(pillar))}  •  ${stepBadge}</text>
   <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}" text-anchor="middle">${renderCenteredMultilineTspan(heroLines, W / 2, 430, 88)}</text>
-  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="36" font-style="italic" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(narrationLines, W / 2, 900, 54)}</text>`}
+  <line x1="${W / 2 - 140}" y1="785" x2="${W / 2 - 24}" y2="785" stroke="${accent}" stroke-width="2" />
+  <polygon points="${W / 2},777 ${W / 2 + 8},785 ${W / 2},793 ${W / 2 - 8},785" fill="${accent}" />
+  <line x1="${W / 2 + 24}" y1="785" x2="${W / 2 + 140}" y2="785" stroke="${accent}" stroke-width="2" />
+  ${dynamicMiddle ?? `<text font-family="${uiFont}" font-size="36" font-style="italic" fill="${accent}" text-anchor="middle">${renderCenteredMultilineTspan(narrationLines, W / 2, 880, 54)}</text>`}
   ${subtitleBlock}
 </svg>`;
   }
