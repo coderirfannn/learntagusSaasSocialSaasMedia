@@ -898,7 +898,8 @@ export function renderReelSceneSvg(params: {
   sceneImageDataUrl?: string | null;
 }): string {
   const { scene, totalScenes, brandName, pillar, logoUrl, hideStaticSubtitle, sceneImageDataUrl } = params;
-  const basePalette = THEME_PALETTES[normalizeRenderTheme(params.theme)];
+  const PALETTE = THEME_PALETTES[normalizeRenderTheme(params.theme)];
+
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const templateId = normalizeRenderTemplate(params.templateId);
   const W = 1080;
@@ -907,19 +908,6 @@ export function renderReelSceneSvg(params: {
   const isHook = scene.sceneIndex === 1;
   const isFinal = scene.sceneIndex === totalScenes;
   const isEven = scene.sceneIndex % 2 === 0 && !isFinal;
-
-  // Alternate dark/light contrast on Hook & odd/even scenes for visual variety
-  const darkContrastPalette: RenderPalette = {
-    ...basePalette,
-    bg: "#0B1120",
-    surface: "#111827",
-    border: "#1F2937",
-    ink: "#F8FAFC",
-    muted: "#CBD5E1",
-    subtle: "#94A3B8",
-  };
-  const PALETTE = isHook ? darkContrastPalette : basePalette;
-
   const accent = isFinal ? PALETTE.green : PALETTE.red;
   const accentSoft = isFinal ? PALETTE.greenSoft : PALETTE.redSoft;
 
@@ -1034,14 +1022,14 @@ export function renderReelSceneSvg(params: {
       const leftLines = wrapText((parts[0] ?? scene.narrationText).trim(), 16, 4);
       const rightLines = wrapText((parts[1] ?? heroText).trim(), 16, 4);
       return `
-  <rect x="${pad}" y="810" width="${halfW}" height="430" rx="20" fill="#FEF2F2" stroke="#E5484D" stroke-width="2.5" />
-  <text x="${pad + 24}" y="868" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#E5484D">X  AVOID</text>
-  <text font-family="${uiFont}" font-size="31" font-weight="600" fill="#101828">
+  <rect x="${pad}" y="810" width="${halfW}" height="430" rx="20" fill="${PALETTE.redSoft}" stroke="${PALETTE.red}" stroke-width="2.5" />
+  <text x="${pad + 24}" y="868" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.red}">X  AVOID</text>
+  <text font-family="${uiFont}" font-size="31" font-weight="600" fill="${PALETTE.ink}">
     ${renderMultilineTspan(leftLines, pad + 24, 932, 48)}
   </text>
-  <rect x="${pad + halfW + 20}" y="810" width="${halfW}" height="430" rx="20" fill="#ECFDF3" stroke="#16A36A" stroke-width="2.5" />
-  <text x="${pad + halfW + 44}" y="868" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#16A36A">✓  BETTER</text>
-  <text font-family="${uiFont}" font-size="31" font-weight="600" fill="#101828">
+  <rect x="${pad + halfW + 20}" y="810" width="${halfW}" height="430" rx="20" fill="${PALETTE.greenSoft}" stroke="${PALETTE.green}" stroke-width="2.5" />
+  <text x="${pad + halfW + 44}" y="868" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${PALETTE.green}">✓  BETTER</text>
+  <text font-family="${uiFont}" font-size="31" font-weight="600" fill="${PALETTE.ink}">
     ${renderMultilineTspan(rightLines, pad + halfW + 44, 932, 48)}
   </text>`;
     }
