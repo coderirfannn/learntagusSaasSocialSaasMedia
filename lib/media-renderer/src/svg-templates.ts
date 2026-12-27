@@ -703,8 +703,10 @@ export function renderReelCoverSvg(params: {
   const uiFont = escapeXml(normalizeRenderFont(params.fontFamily));
   const templateId = normalizeRenderTemplate(params.templateId);
   const logoUrl = params.logoUrl;
-  const headlineLines = wrapText(params.coverHeadline, 18, 5);
+  const headlineLines = wrapText(params.coverHeadline, 17, 5);
   const objectiveLines = wrapText(params.learningObjective, 34, 4);
+  const watchPill = `<rect x="${pad}" y="${H - 256}" width="310" height="58" rx="29" fill="${PALETTE.red}" />
+  <text x="${pad + 155}" y="${H - 219}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">▶  ${Math.round(params.durationSec)}S EXPLAINER</text>`;
 
   if (templateId === "radar_badge") {
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -715,10 +717,10 @@ export function renderReelCoverSvg(params: {
   <rect x="${pad}" y="220" width="${Math.min(540, formatPillarLabel(params.pillar).length * 16 + 56)}" height="54" rx="10" fill="${PALETTE.red}" />
   <text x="${pad + 26}" y="255" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${escapeXml(formatPillarLabel(params.pillar))}</text>
   <text font-family="${uiFont}" font-size="82" font-weight="700">
-    ${renderSplitAccentHeadline(headlineLines, pad, 540, 98, PALETTE.ink, PALETTE.red)}
+    ${renderSplitAccentHeadline(headlineLines, pad, 520, 98, PALETTE.ink, PALETTE.red)}
   </text>
-  <text font-family="${uiFont}" font-size="36" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1220, 52)}</text>
-  <text x="${pad}" y="${H - 220}" font-family="DejaVu Sans Mono" font-size="24" fill="${PALETTE.subtle}">${escapeXml(params.brandName)}  •  ${Math.round(params.durationSec)}s REEL</text>
+  <text font-family="${uiFont}" font-size="36" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad, 1180, 52)}</text>
+  ${watchPill}
 </svg>`;
   }
 
@@ -807,12 +809,20 @@ export function renderReelCoverSvg(params: {
   if (templateId === "split_banner") {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="splitCoverGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${PALETTE.red}" />
+      <stop offset="100%" stop-color="${PALETTE.ink}" stop-opacity="0.88" />
+    </linearGradient>
+  </defs>
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
-  <rect width="${W}" height="980" fill="${PALETTE.red}" />
-  <text x="${pad}" y="160" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="#FFFFFF" opacity="0.9">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S</text>
-  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(headlineLines, pad, 360, 96)}</text>
-  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.ink}">${renderMultilineTspan(objectiveLines, pad, 1130, 56)}</text>
+  <rect width="${W}" height="980" fill="url(#splitCoverGrad)" />
+  <text x="${pad}" y="160" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="#FFFFFF" opacity="0.92">${escapeXml(formatPillarLabel(params.pillar))}  •  ${Math.round(params.durationSec)}S</text>
+  <text font-family="${uiFont}" font-size="80" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(headlineLines, pad, 360, 98)}</text>
+  <text font-family="${uiFont}" font-size="38" fill="${PALETTE.ink}">${renderMultilineTspan(objectiveLines, pad, 1110, 56)}</text>
   ${renderBrandHeaderText({ x: pad, y: H - 220, brandName: params.brandName, logoUrl, fontFamily: uiFont, fontSize: 30, fill: PALETTE.ink, logoSize: 44 })}
+  <rect x="${W - pad - 240}" y="${H - 252}" width="240" height="52" rx="26" fill="${PALETTE.redSoft}" />
+  <text x="${W - pad - 120}" y="${H - 219}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${PALETTE.red}">▶  WATCH NOW</text>
 </svg>`;
   }
 
@@ -943,7 +953,10 @@ export function renderReelSceneSvg(params: {
   const cardStrokeW = isEven ? 3 : 2;
 
   const subtitleBlock = hideStaticSubtitle
-    ? ""
+    ? (isFinal
+        ? `<rect x="${pad}" y="1588" width="${safeCardWidth}" height="56" rx="28" fill="${accentSoft}" />
+  <text x="${pad + safeCardWidth / 2}" y="1623" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">SAVE THIS  •  FOLLOW @${escapeXml(brandName.toUpperCase())}</text>`
+        : "")
     : `
   <rect x="${pad}" y="1350" width="${safeCardWidth}" height="210" rx="20" fill="${PALETTE.subtitleBg}" />
   <text font-family="${uiFont}" font-size="34" font-weight="600" fill="#FFFFFF" text-anchor="middle">
