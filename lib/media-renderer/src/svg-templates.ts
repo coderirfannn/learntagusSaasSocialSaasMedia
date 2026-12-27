@@ -999,7 +999,7 @@ export function renderReelCoverSvg(params: {
   <rect x="0" y="0" width="84" height="${H}" fill="${PALETTE.ink}" />
   <rect x="0" y="0" width="84" height="170" fill="${PALETTE.red}" />
   <text x="42" y="102" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="30" font-weight="700" fill="#FFFFFF">00</text>
-  <text x="42" y="${H / 2 + 80}" text-anchor="middle" transform="rotate(-90 42 ${H / 2 + 80})" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.bg}" letter-spacing="4">${escapeXml(params.brandName.toUpperCase())}  •  COVER</text>
+  <text x="42" y="${H / 2 + 80}" text-anchor="middle" transform="rotate(-90 42 ${H / 2 + 80})" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.bg}" letter-spacing="4">${escapeXml(params.brandName.toUpperCase())}</text>
   <text x="${W - 36}" y="440" text-anchor="end" font-family="DejaVu Sans" font-size="320" font-weight="700" fill="${PALETTE.red}" opacity="0.12">00</text>
   <rect x="${magLeft}" y="110" width="${magW}" height="6" fill="${PALETTE.ink}" />
   ${renderBrandHeaderText({ x: magLeft, y: 166, brandName: formatPillarLabel(params.pillar), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.red, letterSpacing: "2", logoSize: 36 })}
@@ -1481,7 +1481,7 @@ export function renderReelSceneSvg(params: {
   <rect x="0" y="0" width="84" height="${H}" fill="${PALETTE.ink}" />
   <rect x="0" y="0" width="84" height="170" fill="${accent}" />
   <text x="42" y="102" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="30" font-weight="700" fill="#FFFFFF">${bigNum}</text>
-  <text x="42" y="${H / 2 + 80}" text-anchor="middle" transform="rotate(-90 42 ${H / 2 + 80})" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.bg}" letter-spacing="4">${escapeXml(brandName.toUpperCase())}  •  SCENE ${bigNum}</text>
+  <text x="42" y="${H / 2 + 80}" text-anchor="middle" transform="rotate(-90 42 ${H / 2 + 80})" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.bg}" letter-spacing="4">${escapeXml(brandName.toUpperCase())}</text>
   <text x="${W - 36}" y="420" text-anchor="end" font-family="DejaVu Sans" font-size="320" font-weight="700" fill="${accent}" opacity="0.12">${bigNum}</text>
   <rect x="${magLeft}" y="106" width="${magW}" height="6" fill="${PALETTE.ink}" />
   ${renderBrandHeaderText({ x: magLeft, y: 158, brandName: brandName.toUpperCase(), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, letterSpacing: "2", logoSize: 36 })}
