@@ -32,6 +32,8 @@ export const RENDER_TEMPLATE_OPTIONS = [
   { value: "split_banner", label: "Template: Bold Split Banner" },
   { value: "terminal_card", label: "Template: Code Terminal" },
   { value: "bento_highlight", label: "Template: Bento Highlight" },
+  { value: "glass_aurora", label: "Template: Glassmorphism Aurora" },
+  { value: "magazine_kinetic", label: "Template: Kinetic Magazine" },
 ] as const;
 
 export type RenderTemplateId = (typeof RENDER_TEMPLATE_OPTIONS)[number]["value"];
@@ -516,10 +518,10 @@ function renderAltSlideTemplate(params: {
 </svg>`;
   }
 
-  // bento_highlight
-  const heroH = headlineLines.length * 76 + 150;
-  const bodyBoxY = 176 + heroH + 24;
-  return `<?xml version="1.0" encoding="UTF-8"?>
+  if (templateId === "bento_highlight") {
+    const heroH = headlineLines.length * 76 + 150;
+    const bodyBoxY = 176 + heroH + 24;
+    return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${PALETTE.surface}" />
   ${renderBrandHeaderText({ x: pad, y: 108, brandName, logoUrl, fontFamily: uiFont, fontSize: 26, fill: PALETTE.ink, logoSize: 38 })}
@@ -541,6 +543,74 @@ function renderAltSlideTemplate(params: {
   <rect x="${pad}" y="${H - 134}" width="${W - pad * 2}" height="74" rx="20" fill="${accent}" />
   <text x="${pad + 32}" y="${H - 88}" font-family="${uiFont}" font-size="24" font-weight="700" fill="#FFFFFF">${escapeXml(takeawayText ? takeawayText.slice(0, 44) : brandName)}</text>
   <text x="${W - pad - 32}" y="${H - 88}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE"}</text>
+</svg>`;
+  }
+
+  if (templateId === "glass_aurora") {
+    const bodyStart = 350 + headlineLines.length * 76 + 24;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <radialGradient id="auroraA" cx="85%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="${accent}" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="auroraB" cx="15%" cy="85%" r="55%">
+      <stop offset="0%" stop-color="${PALETTE.green}" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="${H}" fill="url(#auroraA)" />
+  <rect width="${W}" height="${H}" fill="url(#auroraB)" />
+
+  <!-- Frosted Glass Card -->
+  <rect x="54" y="64" width="${W - 108}" height="${H - 128}" rx="32" fill="${PALETTE.surface}" fill-opacity="0.82" stroke="${PALETTE.border}" stroke-width="2" />
+  ${renderBrandHeaderText({ x: pad + 8, y: 128, brandName, logoUrl, fontFamily: uiFont, fontSize: 25, fill: PALETTE.ink, logoSize: 36 })}
+  <rect x="${W - pad - 136}" y="96" width="128" height="42" rx="21" fill="${accent}" fill-opacity="0.16" />
+  <text x="${W - pad - 72}" y="124" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accent}">${escapeXml(counter)}</text>
+
+  <rect x="${pad + 8}" y="182" width="${Math.min(460, formatPillarLabel(pillar).length * 14 + 40)}" height="38" rx="19" fill="${accent}" />
+  <text x="${pad + 28}" y="208" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="#FFFFFF">${escapeXml(formatPillarLabel(pillar))}</text>
+
+  <text font-family="${uiFont}" font-size="${isCover ? 68 : 56}" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(headlineLines, pad + 8, 305, 76)}
+  </text>
+
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="33" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, pad + 8, bodyStart, 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad + 8}" y="${bodyStart + bodyLines.length * 48 + 22}" width="${W - (pad + 8) * 2}" height="${codeH}" rx="18" fill="${PALETTE.subtitleBg}" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="#F8FAFC">${renderMultilineTspan(codeLines, pad + 32, bodyStart + bodyLines.length * 48 + 64, 34)}</text>` : ""}
+
+  <line x1="${pad + 8}" y1="${H - 156}" x2="${W - pad - 8}" y2="${H - 156}" stroke="${PALETTE.border}" stroke-width="1.5" />
+  <text x="${pad + 8}" y="${H - 104}" font-family="${uiFont}" font-size="23" font-weight="600" fill="${PALETTE.muted}">${escapeXml(takeawayText ? takeawayText.slice(0, 42) : brandName)}</text>
+  <text x="${W - pad - 8}" y="${H - 104}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "SWIPE →" : "SAVE POST"}</text>
+</svg>`;
+  }
+
+  // magazine_kinetic
+  const bigNum = String(slide.slideIndex).padStart(2, "0");
+  const bodyStart = 350 + headlineLines.length * 78 + 28;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <text x="${W - 44}" y="310" text-anchor="end" font-family="DejaVu Sans" font-size="240" font-weight="700" fill="${accent}" opacity="0.11">${bigNum}</text>
+  <rect x="${pad}" y="72" width="${W - pad * 2}" height="5" fill="${PALETTE.ink}" />
+  ${renderBrandHeaderText({ x: pad, y: 122, brandName: brandName.toUpperCase(), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, letterSpacing: "2", logoSize: 34 })}
+  <text x="${W - pad}" y="122" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar))}  •  ${escapeXml(counter)}</text>
+  <line x1="${pad}" y1="146" x2="${W - pad}" y2="146" stroke="${PALETTE.border}" stroke-width="2" />
+
+  <text font-family="${uiFont}" font-size="${isCover ? 74 : 60}" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(headlineLines, pad, 290, 78)}
+  </text>
+
+  <rect x="${pad}" y="${bodyStart - 22}" width="8" height="${Math.max(120, bodyLines.length * 48 + 16)}" fill="${accent}" />
+  ${bodyLines.length > 0 ? `<text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(bodyLines, pad + 32, bodyStart + 16, 48)}</text>` : ""}
+  ${codeLines.length > 0 ? `<rect x="${pad}" y="${bodyStart + bodyLines.length * 48 + 30}" width="${W - pad * 2}" height="${codeH}" rx="12" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="DejaVu Sans Mono" font-size="22" fill="${PALETTE.ink}">${renderMultilineTspan(codeLines, pad + 26, bodyStart + bodyLines.length * 48 + 72, 34)}</text>` : ""}
+
+  <rect x="${pad}" y="${H - 122}" width="${W - pad * 2}" height="3" fill="${PALETTE.ink}" />
+  <text x="${pad}" y="${H - 72}" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${PALETTE.subtle}">ISSUE ${bigNum}  •  ${escapeXml(brandName.toUpperCase())}</text>
+  <text x="${W - pad}" y="${H - 72}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">${totalSlides > 1 && slide.slideIndex < totalSlides ? "NEXT PAGE →" : "BOOKMARK"}</text>
 </svg>`;
 }
 
@@ -854,6 +924,47 @@ export function renderReelCoverSvg(params: {
   <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad + 36, 1100, 50)}</text>
   <rect x="${pad}" y="1380" width="${W - pad * 2}" height="96" rx="24" fill="${PALETTE.red}" />
   <text x="${W / 2}" y="1440" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="26" font-weight="700" fill="#FFFFFF">WATCH ${Math.round(params.durationSec)}S REEL →</text>
+</svg>`;
+  }
+
+  if (templateId === "glass_aurora") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <radialGradient id="reelAuroraA" cx="85%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="${PALETTE.red}" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="reelAuroraB" cx="15%" cy="82%" r="55%">
+      <stop offset="0%" stop-color="${PALETTE.green}" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="${H}" fill="url(#reelAuroraA)" />
+  <rect width="${W}" height="${H}" fill="url(#reelAuroraB)" />
+  <rect x="56" y="100" width="${W - 112}" height="${H - 260}" rx="34" fill="${PALETTE.surface}" fill-opacity="0.82" stroke="${PALETTE.border}" stroke-width="2" />
+  ${renderBrandHeaderText({ x: pad + 8, y: 174, brandName: params.brandName, logoUrl, fontFamily: uiFont, fontSize: 28, fill: PALETTE.ink, logoSize: 40 })}
+  <rect x="${pad + 8}" y="250" width="${Math.min(520, formatPillarLabel(params.pillar).length * 15 + 48)}" height="46" rx="23" fill="${PALETTE.red}" />
+  <text x="${pad + 32}" y="280" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="#FFFFFF">${escapeXml(formatPillarLabel(params.pillar))}</text>
+  <text font-family="${uiFont}" font-size="78" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad + 8, 440, 96)}</text>
+  <text font-family="${uiFont}" font-size="34" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad + 8, 1140, 50)}</text>
+  ${watchPill}
+</svg>`;
+  }
+
+  if (templateId === "magazine_kinetic") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <text x="${W - 44}" y="420" text-anchor="end" font-family="DejaVu Sans" font-size="300" font-weight="700" fill="${PALETTE.red}" opacity="0.11">00</text>
+  <rect x="${pad}" y="110" width="${W - pad * 2}" height="6" fill="${PALETTE.ink}" />
+  ${renderBrandHeaderText({ x: pad, y: 166, brandName: params.brandName.toUpperCase(), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 24, fill: PALETTE.ink, letterSpacing: "2", logoSize: 38 })}
+  <line x1="${pad}" y1="196" x2="${W - pad}" y2="196" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="80" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(headlineLines, pad, 440, 96)}</text>
+  <rect x="${pad}" y="1120" width="8" height="210" fill="${PALETTE.red}" />
+  <text font-family="${uiFont}" font-size="36" fill="${PALETTE.muted}">${renderMultilineTspan(objectiveLines, pad + 34, 1170, 52)}</text>
+  ${watchPill}
 </svg>`;
   }
 
@@ -1272,6 +1383,56 @@ export function renderReelSceneSvg(params: {
   <text font-family="${uiFont}" font-size="70" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(heroLines, pad, 390, 88)}</text>
   ${dynamicMiddle ?? `<rect x="${pad}" y="820" width="${safeCardWidth}" height="410" rx="18" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
   <text font-family="${uiFont}" font-size="38" fill="${PALETTE.ink}">${renderMultilineTspan(narrationLines, pad + 34, 910, 56)}</text>`}
+  ${subtitleBlock}
+</svg>`;
+  }
+
+  if (templateId === "glass_aurora") {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <radialGradient id="sceneAuroraA" cx="85%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="${accent}" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="sceneAuroraB" cx="15%" cy="82%" r="55%">
+      <stop offset="0%" stop-color="${PALETTE.green}" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <rect width="${W}" height="${H}" fill="url(#sceneAuroraA)" />
+  <rect width="${W}" height="${H}" fill="url(#sceneAuroraB)" />
+  <rect x="52" y="96" width="${W - 104}" height="${H - 250}" rx="34" fill="${PALETTE.surface}" fill-opacity="0.82" stroke="${PALETTE.border}" stroke-width="2" />
+  ${renderBrandHeaderText({ x: pad + 6, y: 162, brandName, logoUrl, fontFamily: uiFont, fontSize: 26, fill: PALETTE.ink, logoSize: 38 })}
+  <rect x="${W - pad - 128}" y="130" width="120" height="44" rx="22" fill="${accent}" fill-opacity="0.16" />
+  <text x="${W - pad - 68}" y="159" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${stepBadge}</text>
+  <text font-family="${uiFont}" font-size="68" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(heroLines, pad + 6, 370, 86)}
+  </text>
+  ${dynamicMiddle ?? `<rect x="${pad + 6}" y="820" width="${safeCardWidth - 12}" height="410" rx="24" fill="${PALETTE.bg}" fill-opacity="0.85" stroke="${accent}" stroke-width="2" />
+  <text x="${pad + 36}" y="880" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${cardLabel}</text>
+  <text font-family="${uiFont}" font-size="37" font-weight="500" fill="${PALETTE.ink}">${renderMultilineTspan(narrationLines, pad + 36, 948, 54)}</text>`}
+  ${subtitleBlock}
+</svg>`;
+  }
+
+  if (templateId === "magazine_kinetic") {
+    const bigNum = String(scene.sceneIndex).padStart(2, "0");
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
+  <text x="${W - 44}" y="390" text-anchor="end" font-family="DejaVu Sans" font-size="280" font-weight="700" fill="${accent}" opacity="0.12">${bigNum}</text>
+  <rect x="${pad}" y="106" width="${W - pad * 2}" height="6" fill="${PALETTE.ink}" />
+  ${renderBrandHeaderText({ x: pad, y: 158, brandName: brandName.toUpperCase(), logoUrl, fontFamily: "DejaVu Sans Mono", fontSize: 22, fill: PALETTE.ink, letterSpacing: "2", logoSize: 36 })}
+  <text x="${W - pad}" y="158" text-anchor="end" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${stepBadge}</text>
+  <line x1="${pad}" y1="184" x2="${W - pad}" y2="184" stroke="${PALETTE.border}" stroke-width="2" />
+  <text font-family="${uiFont}" font-size="72" font-weight="700" fill="${PALETTE.ink}">
+    ${renderMultilineTspan(heroLines, pad, 390, 90)}
+  </text>
+  ${dynamicMiddle ?? `<rect x="${pad}" y="820" width="10" height="390" fill="${accent}" />
+  <text x="${pad + 34}" y="868" font-family="DejaVu Sans Mono" font-size="21" font-weight="700" fill="${accent}">${cardLabel}</text>
+  <text font-family="${uiFont}" font-size="38" font-weight="500" fill="${PALETTE.ink}">${renderMultilineTspan(narrationLines, pad + 34, 938, 56)}</text>`}
   ${subtitleBlock}
 </svg>`;
   }
