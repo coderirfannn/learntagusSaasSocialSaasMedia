@@ -11,6 +11,8 @@ import type {
   ContentSlideInput,
 } from "@workspace/content-schemas";
 import {
+  normalizeRenderTemplate,
+  renderKineticStoryFrameSvg,
   renderReelCoverSvg,
   renderReelSceneSvg,
   renderSlideSvg,
@@ -520,6 +522,117 @@ export async function renderReelToMp4(params: {
     sha256File(coverPath),
   ]);
 
+  const resolvedTemplate = normalizeRenderTemplate(params.templateId);
+  const videoFileName = "reel.mp4";
+  const videoPath = path.join(params.outDir, videoFileName);
+
+  const audioInputs = audioResult
+    ? ["-i", audioResult.audioPath]
+    : [
+        "-f",
+        "lavfi",
+        "-i",
+        `aevalsrc=0.022*sin(2*PI*220*t)+0.015*sin(2*PI*277.18*t)+0.012*sin(2*PI*329.63*t):s=44100:c=stereo:d=${totalDurationSec.toFixed(2)}`,
+      ];
+
+  if (resolvedTemplate === "kinetic_story_cards") {
+    const kineticFps = 12;
+    const sceneDurationsSec = sorted.map(
+      (s, i) =>
+        audioResult?.sceneDurationsSec[i] ??
+        Math.max(1.8, s.durationMs / 1000),
+    );
+    const totalKineticSec = sceneDurationsSec.reduce((a, b) => a + b, 0);
+    let elapsedSec = 0;
+    let frameIdx = 0;
+
+    for (let i = 0; i < sorted.length; i++) {
+      const scene = sorted[i]!;
+      const sceneDur = sceneDurationsSec[i]!;
+      const frameCount = Math.max(12, Math.round(sceneDur * kineticFps));
+      const isLastScene = i === sorted.length - 1;
+
+      for (let f = 0; f < frameCount; f++) {
+        frameIdx += 1;
+        const localTimeSec = (f / frameCount) * sceneDur;
+        const remainingTotalSec = Math.max(
+          0,
+          totalKineticSec - (elapsedSec + localTimeSec),
+        );
+        const svg = renderKineticStoryFrameSvg({
+          scene,
+          totalScenes: sorted.length,
+          brandName: params.brandName,
+          pillar: params.pillar,
+          fontFamily: params.fontFamily,
+          theme: params.theme,
+          logoUrl: params.logoUrl,
+          hideStaticSubtitle: true,
+          sceneImageDataUrl: sceneSvgMap.get(scene.sceneIndex) ?? null,
+          localTimeSec,
+          sceneDurationSec: sceneDur,
+          remainingTotalSec,
+          isLastScene,
+        });
+        const framePath = path.join(
+          params.outDir,
+          `kframe-${String(frameIdx).padStart(5, "0")}.png`,
+        );
+        await rasterizeSvgToPng(svg, framePath, 1080, 1920);
+      }
+
+      elapsedSec += sceneDur;
+    }
+
+    const assPath = path.join(params.outDir, "captions.ass");
+    const assContent = buildAnimatedAssSubtitles({
+      scenes: sorted,
+      durationsSec: sceneDurationsSec,
+      fontName: params.fontFamily || "DejaVu Sans",
+    });
+    await fs.writeFile(assPath, assContent, "utf8");
+    const escapedAssPath = assPath
+      .replace(/\\/g, "/")
+      .replace(/:/g, "\\:")
+      .replace(/'/g, "\\'");
+    const bundledFonts = resolveBundledFontFiles();
+    const fontsDirArg = bundledFonts.length
+      ? `:fontsdir='${path.dirname(bundledFonts[0]!).replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'")}'`
+      : "";
+    const assFilter = `ass='${escapedAssPath}'${fontsDirArg}`;
+
+    const framePattern = path.join(params.outDir, "kframe-%05d.png");
+    await execFileAsync(
+      ffmpegBin,
+      [
+        "-y",
+        "-framerate",
+        String(kineticFps),
+        "-i",
+        framePattern,
+        ...audioInputs,
+        "-vf",
+        `${assFilter},fps=24,format=yuv420p`,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-threads",
+        "1",
+        "-crf",
+        "23",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        videoPath,
+      ],
+      { timeout: 180_000 },
+    );
+  } else {
   // 4. Render each scene frame (1080x1920)
   const scenePaths: Array<{ filePath: string; durationSec: number }> = [];
   for (let i = 0; i < sorted.length; i++) {
@@ -551,17 +664,6 @@ export async function renderReelToMp4(params: {
 
   // 4. Encode video scenes with optional Ken Burns motion, then mux audio
   const motionMode = normalizeReelMotionMode(params.motionMode);
-  const videoFileName = "reel.mp4";
-  const videoPath = path.join(params.outDir, videoFileName);
-
-  const audioInputs = audioResult
-    ? ["-i", audioResult.audioPath]
-    : [
-        "-f",
-        "lavfi",
-        "-i",
-        `aevalsrc=0.022*sin(2*PI*220*t)+0.015*sin(2*PI*277.18*t)+0.012*sin(2*PI*329.63*t):s=44100:c=stereo:d=${totalDurationSec.toFixed(2)}`,
-      ];
 
   if (motionMode === "none") {
     const concatLines: string[] = [];
@@ -703,6 +805,7 @@ export async function renderReelToMp4(params: {
       ],
       { timeout: 120_000 },
     );
+  }
   }
 
   const [probe, videoChecksum] = await Promise.all([
