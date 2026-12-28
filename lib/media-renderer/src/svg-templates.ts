@@ -1853,23 +1853,26 @@ export function renderKineticStoryFrameSvg(params: {
 
     cardsSvg = `
   <g transform="translate(${c1dx}, 0)" opacity="${c1p.toFixed(2)}">
-    <rect x="${pad}" y="${cardsTop}" width="${safeW}" height="210" rx="24" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <circle cx="${pad + 56}" cy="${cardsTop + 68}" r="26" fill="${PALETTE.redSoft}" />
-    <text x="${pad + 56}" y="${cardsTop + 76}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="${PALETTE.red}">${escapeXml(brandName.slice(0, 2).toUpperCase())}</text>
+    <rect x="${pad + 4}" y="${cardsTop + 10}" width="${safeW}" height="210" rx="26" fill="#0F172A" fill-opacity="0.06" />
+    <rect x="${pad}" y="${cardsTop}" width="${safeW}" height="210" rx="26" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+    <circle cx="${pad + 56}" cy="${cardsTop + 66}" r="26" fill="${PALETTE.redSoft}" />
+    <polygon points="${pad + 58},${cardsTop + 50} ${pad + 46},${cardsTop + 68} ${pad + 56},${cardsTop + 68} ${pad + 54},${cardsTop + 82} ${pad + 66},${cardsTop + 64} ${pad + 56},${cardsTop + 64}" fill="${PALETTE.red}" />
     <text x="${pad + 98}" y="${cardsTop + 64}" font-family="${uiFont}" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(brandName)}  •  ${escapeXml(formatPillarLabel(pillar))}</text>
     <text x="${W - pad - 28}" y="${cardsTop + 64}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="18" fill="${PALETTE.subtle}">now</text>
     <text font-family="${uiFont}" font-size="30" fill="${PALETTE.muted}">${renderMultilineTspan(p1Lines, pad + 32, cardsTop + 132, 44)}</text>
   </g>
 
   <g transform="translate(0, ${c2dy})" opacity="${c2p.toFixed(2)}">
-    <rect x="${pad}" y="${cardsTop + 236}" width="${safeW}" height="228" rx="24" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+    <rect x="${pad + 4}" y="${cardsTop + 246}" width="${safeW}" height="228" rx="26" fill="#0F172A" fill-opacity="0.06" />
+    <rect x="${pad}" y="${cardsTop + 236}" width="${safeW}" height="228" rx="26" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
     <text x="${pad + 32}" y="${cardsTop + 286}" font-family="DejaVu Sans Mono" font-size="20" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(pillar))}</text>
     <rect x="${W - pad - 186}" y="${cardsTop + 258}" width="154" height="36" rx="18" fill="${stampP > 0.3 ? PALETTE.redSoft : "#FEF3C7"}" />
     <text x="${W - pad - 109}" y="${cardsTop + 282}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="17" font-weight="700" fill="${stampP > 0.3 ? PALETTE.red : "#D97706"}">${stampP > 0.3 ? "• CRITICAL" : "• ACTIVE"}</text>
     <text font-family="${uiFont}" font-size="44" font-weight="700" fill="${stampP > 0.3 ? PALETTE.subtle : PALETTE.ink}">${renderMultilineTspan(p2Lines, pad + 32, cardsTop + 362, 56)}</text>
     ${stampP > 0.02 ? `<g transform="translate(${W - pad - 150}, ${cardsTop + 372}) rotate(-8) scale(${stampScale})" opacity="${stampP.toFixed(2)}">
-      <rect x="-110" y="-34" width="220" height="68" rx="12" fill="${PALETTE.surface}" fill-opacity="0.92" stroke="${PALETTE.red}" stroke-width="4" />
-      <text x="0" y="10" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="30" font-weight="700" fill="${PALETTE.red}" letter-spacing="3">MISSED</text>
+      <rect x="-112" y="-36" width="224" height="72" rx="14" fill="${PALETTE.surface}" fill-opacity="0.95" stroke="${PALETTE.red}" stroke-width="4" />
+      <rect x="-104" y="-28" width="208" height="56" rx="9" fill="none" stroke="${PALETTE.red}" stroke-opacity="0.35" stroke-width="1.5" />
+      <text x="0" y="10" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="28" font-weight="700" fill="${PALETTE.red}" letter-spacing="3">KEY GAP</text>
     </g>` : ""}
   </g>
 
@@ -1877,7 +1880,7 @@ export function renderKineticStoryFrameSvg(params: {
     ${renderMultilineTspan(p3Lines, pad, cardsTop + 536, 52)}
   </text>`;
   } else if (params.isLastScene && totalScenes > 1) {
-    // Archetype 5: CTA Finale — WON Stamp Callback + Green CTA Button with Pulse
+    // Archetype 5: CTA Finale — PROVEN Stamp Callback + Brand-Personalized Green CTA Button with Pulse
     const c1p = animProgress(t, 0.12, 0.34);
     const stampP = animProgress(t, 0.48, 0.25);
     const stampScale = (1.45 - 0.45 * stampP).toFixed(3);
@@ -1887,23 +1890,25 @@ export function renderKineticStoryFrameSvg(params: {
 
     cardsSvg = `
   <g transform="translate(0, ${((1 - c1p) * 60).toFixed(1)})" opacity="${c1p.toFixed(2)}">
-    <rect x="${pad}" y="${cardsTop + 10}" width="${safeW}" height="240" rx="26" fill="${PALETTE.surface}" stroke="${PALETTE.green}" stroke-width="2.5" />
+    <rect x="${pad + 4}" y="${cardsTop + 20}" width="${safeW}" height="240" rx="28" fill="${PALETTE.green}" fill-opacity="0.10" />
+    <rect x="${pad}" y="${cardsTop + 10}" width="${safeW}" height="240" rx="28" fill="${PALETTE.surface}" stroke="${PALETTE.green}" stroke-width="2.5" />
     <text x="${pad + 34}" y="${cardsTop + 62}" font-family="DejaVu Sans Mono" font-size="20" fill="${PALETTE.subtle}">${escapeXml(brandName)}  •  ${escapeXml(formatPillarLabel(pillar))}</text>
     <rect x="${W - pad - 180}" y="${cardsTop + 34}" width="146" height="36" rx="18" fill="${PALETTE.greenSoft}" />
     <text x="${W - pad - 107}" y="${cardsTop + 58}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="17" font-weight="700" fill="${PALETTE.green}">• READY</text>
     <text font-family="${uiFont}" font-size="44" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(cardTextLines, pad + 34, cardsTop + 138, 56)}</text>
     ${stampP > 0.02 ? `<g transform="translate(${W - pad - 150}, ${cardsTop + 156}) rotate(-8) scale(${stampScale})" opacity="${stampP.toFixed(2)}">
-      <rect x="-100" y="-34" width="200" height="68" rx="12" fill="${PALETTE.surface}" fill-opacity="0.94" stroke="${PALETTE.green}" stroke-width="4" />
-      <text x="0" y="10" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="30" font-weight="700" fill="${PALETTE.green}" letter-spacing="3">MASTERED</text>
+      <rect x="-106" y="-36" width="212" height="72" rx="14" fill="${PALETTE.surface}" fill-opacity="0.96" stroke="${PALETTE.green}" stroke-width="4" />
+      <rect x="-98" y="-28" width="196" height="56" rx="9" fill="none" stroke="${PALETTE.green}" stroke-opacity="0.35" stroke-width="1.5" />
+      <text x="0" y="10" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="28" font-weight="700" fill="${PALETTE.green}" letter-spacing="3">PROVEN</text>
     </g>` : ""}
   </g>
 
   <g opacity="${ctaP.toFixed(2)}">
-    <circle cx="${W / 2}" cy="${cardsTop + 430}" r="${pulseR}" fill="none" stroke="${PALETTE.green}" stroke-opacity="0.22" stroke-width="2" />
-    <rect x="${W / 2 - 220}" y="${cardsTop + 382}" width="440" height="96" rx="48" fill="${PALETTE.green}" />
-    <text x="${W / 2}" y="${cardsTop + 440}" text-anchor="middle" font-family="${uiFont}" font-size="32" font-weight="700" fill="#FFFFFF">Save &amp; Follow  →</text>
+    <circle cx="${W / 2}" cy="${cardsTop + 430}" r="${pulseR}" fill="none" stroke="${PALETTE.green}" stroke-opacity="0.24" stroke-width="2.5" />
+    <rect x="${W / 2 - 230}" y="${cardsTop + 382}" width="460" height="96" rx="48" fill="${PALETTE.green}" />
+    <text x="${W / 2}" y="${cardsTop + 440}" text-anchor="middle" font-family="${uiFont}" font-size="31" font-weight="700" fill="#FFFFFF">Follow @${escapeXml(brandName.replace(/\s+/g, "").toLowerCase())}  →</text>
     <rect x="${W / 2 - 180}" y="${cardsTop + 514}" width="360" height="44" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="1.5" />
-    <text x="${W / 2}" y="${cardsTop + 543}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.ink}">${escapeXml(brandName.toLowerCase())}</text>
+    <text x="${W / 2}" y="${cardsTop + 543}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${PALETTE.ink}">${escapeXml(formatPillarLabel(pillar))}</text>
   </g>`;
   } else if (scene.sceneIndex % 3 === 2) {
     // Archetype 2: 3 Stacked Horizontal Icon Cards + Full-Width Dark Alert Box
@@ -1918,11 +1923,20 @@ export function renderKineticStoryFrameSvg(params: {
         const itemWords = item.split(" ");
         const title = itemWords.slice(0, 4).join(" ");
         const sub = itemWords.slice(4, 11).join(" ") || formatPillarLabel(pillar);
+        const ix = pad + 55;
+        const iy = cy + 61;
+        const iconShape =
+          idx === 0
+            ? `<rect x="${ix - 12}" y="${iy - 14}" width="24" height="28" rx="4" fill="none" stroke="${accent}" stroke-width="2.5" /><line x1="${ix - 6}" y1="${iy - 4}" x2="${ix + 6}" y2="${iy - 4}" stroke="${accent}" stroke-width="2.5" /><line x1="${ix - 6}" y1="${iy + 4}" x2="${ix + 4}" y2="${iy + 4}" stroke="${accent}" stroke-width="2.5" />`
+            : idx === 1
+              ? `<polygon points="${ix},${iy - 15} ${ix + 15},${iy - 5} ${ix},${iy + 5} ${ix - 15},${iy - 5}" fill="none" stroke="${accent}" stroke-width="2.5" /><polyline points="${ix - 15},${iy + 5} ${ix},${iy + 15} ${ix + 15},${iy + 5}" fill="none" stroke="${accent}" stroke-width="2.5" />`
+              : `<path d="M ${ix} ${iy - 15} L ${ix + 13} ${iy - 9} V ${iy + 2} C ${ix + 13} ${iy + 11} ${ix} ${iy + 16} ${ix} ${iy + 16} C ${ix} ${iy + 16} ${ix - 13} ${iy + 11} ${ix - 13} ${iy + 2} V ${iy - 9} Z" fill="none" stroke="${accent}" stroke-width="2.5" />`;
         return `
   <g transform="translate(${dx}, 0)" opacity="${cp.toFixed(2)}">
+    <rect x="${pad + 4}" y="${cy + 8}" width="${safeW}" height="122" rx="22" fill="#0F172A" fill-opacity="0.05" />
     <rect x="${pad}" y="${cy}" width="${safeW}" height="122" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <rect x="${pad + 24}" y="${cy + 30}" width="62" height="62" rx="16" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="1.5" />
-    <circle cx="${pad + 55}" cy="${cy + 61}" r="11" fill="${accent}" />
+    <rect x="${pad + 24}" y="${cy + 30}" width="62" height="62" rx="16" fill="${accentSoft}" />
+    ${iconShape}
     <text x="${pad + 108}" y="${cy + 56}" font-family="${uiFont}" font-size="28" font-weight="700" fill="${PALETTE.ink}">${escapeXml(title)}</text>
     <text x="${pad + 108}" y="${cy + 92}" font-family="${uiFont}" font-size="22" fill="${PALETTE.muted}">${escapeXml(sub)}</text>
     ${flipped
@@ -2039,9 +2053,14 @@ export function renderKineticStoryFrameSvg(params: {
     <pattern id="kineticSceneGrid" width="96" height="96" patternUnits="userSpaceOnUse">
       <path d="M 96 0 L 0 0 0 96" fill="none" stroke="${PALETTE.border}" stroke-width="1" opacity="0.45" />
     </pattern>
+    <radialGradient id="kineticAmbientGlow" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="${accent}" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
+    </radialGradient>
   </defs>
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
   <rect width="${W}" height="${H}" fill="url(#kineticSceneGrid)" />
+  <rect width="${W}" height="${H}" fill="url(#kineticAmbientGlow)" />
 
   <!-- Persistent Story Header -->
   ${renderBrandHeaderText({ x: pad, y: 102, brandName, logoUrl, fontFamily: uiFont, fontSize: 30, fill: PALETTE.ink, logoSize: 40 })}

@@ -447,6 +447,126 @@ Rules for every "svg":
   return { svgs };
 }
 
+function buildKineticSfxWav(params: {
+  scenes: ContentSceneInput[];
+  sceneDurationsSec: number[];
+  totalDurationSec: number;
+}): Buffer {
+  const sampleRate = 44100;
+  const numChannels = 2;
+  const totalSamples = Math.max(
+    sampleRate,
+    Math.ceil(params.totalDurationSec * sampleRate),
+  );
+  const floatBuf = new Float32Array(totalSamples * numChannels);
+
+  const addPop = (atSec: number, gain = 0.22) => {
+    const start = Math.floor(atSec * sampleRate);
+    const len = Math.floor(0.06 * sampleRate);
+    for (let j = 0; j < len && start + j < totalSamples; j++) {
+      const p = j / len;
+      const env = Math.sin(Math.PI * p) * Math.exp(-3.5 * p);
+      const freq = 240 + 420 * p;
+      const s = Math.sin(2 * Math.PI * freq * (j / sampleRate)) * env * gain;
+      const idx = (start + j) * 2;
+      floatBuf[idx] = (floatBuf[idx] ?? 0) + s;
+      floatBuf[idx + 1] = (floatBuf[idx + 1] ?? 0) + s;
+    }
+  };
+
+  const addSlam = (atSec: number, gain = 0.36) => {
+    const start = Math.floor(atSec * sampleRate);
+    const len = Math.floor(0.16 * sampleRate);
+    for (let j = 0; j < len && start + j < totalSamples; j++) {
+      const p = j / len;
+      const env = Math.exp(-7 * p);
+      const freq = 150 - 102 * Math.pow(p, 0.5);
+      const s = Math.sin(2 * Math.PI * freq * (j / sampleRate)) * env * gain;
+      const idx = (start + j) * 2;
+      floatBuf[idx] = (floatBuf[idx] ?? 0) + s;
+      floatBuf[idx + 1] = (floatBuf[idx + 1] ?? 0) + s;
+    }
+  };
+
+  const addWhoosh = (atSec: number, gain = 0.16) => {
+    const start = Math.floor(atSec * sampleRate);
+    const len = Math.floor(0.22 * sampleRate);
+    let lp = 0;
+    for (let j = 0; j < len && start + j < totalSamples; j++) {
+      const p = j / len;
+      const env = Math.sin(Math.PI * p);
+      const white = Math.sin(j * 12.9898) * 43758.5453;
+      const noise = (white - Math.floor(white)) * 2 - 1;
+      lp = lp * 0.84 + noise * 0.16;
+      const sweep = Math.sin(2 * Math.PI * (140 + 180 * p) * (j / sampleRate)) * 0.25;
+      const s = (lp + sweep) * env * gain;
+      const idx = (start + j) * 2;
+      floatBuf[idx] = (floatBuf[idx] ?? 0) + s;
+      floatBuf[idx + 1] = (floatBuf[idx + 1] ?? 0) + s;
+    }
+  };
+
+  let cursor = 0;
+  for (let i = 0; i < params.scenes.length; i++) {
+    const sc = params.scenes[i]!;
+    const dur = params.sceneDurationsSec[i] ?? 2.5;
+    const isHook = sc.sceneIndex === 1;
+    const isLast = i === params.scenes.length - 1;
+
+    if (isHook) {
+      addPop(cursor + 0.12);
+      addPop(cursor + 0.52);
+      addSlam(cursor + 1.05);
+    } else if (isLast && params.scenes.length > 1) {
+      addPop(cursor + 0.12);
+      addSlam(cursor + 0.48);
+      addPop(cursor + 0.82, 0.26);
+    } else if (sc.sceneIndex % 3 === 2) {
+      addPop(cursor + 0.14);
+      addPop(cursor + 0.48);
+      addPop(cursor + 0.82);
+      addSlam(cursor + 1.22, 0.24);
+    } else if (sc.sceneIndex % 3 === 0) {
+      addPop(cursor + 0.14);
+      addPop(cursor + 0.42);
+      addPop(cursor + 1.15, 0.24);
+    } else {
+      addPop(cursor + 0.12);
+      addPop(cursor + 0.32);
+      addPop(cursor + 0.52);
+      addPop(cursor + 0.72);
+      addSlam(cursor + 0.96, 0.22);
+    }
+
+    if (!isLast && dur > 0.5) {
+      addWhoosh(cursor + dur - 0.26);
+    }
+    cursor += dur;
+  }
+
+  const dataBytes = totalSamples * numChannels * 2;
+  const wav = Buffer.alloc(44 + dataBytes);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + dataBytes, 4);
+  wav.write("WAVE", 8);
+  wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(numChannels, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * numChannels * 2, 28);
+  wav.writeUInt16LE(numChannels * 2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(dataBytes, 40);
+
+  for (let i = 0; i < floatBuf.length; i++) {
+    const clamped = Math.max(-0.98, Math.min(0.98, floatBuf[i] ?? 0));
+    wav.writeInt16LE(Math.round(clamped * 32767), 44 + i * 2);
+  }
+  return wav;
+}
+
 export async function renderReelToMp4(params: {
   scenes: ContentSceneInput[];
   coverHeadline: string;
@@ -536,7 +656,7 @@ export async function renderReelToMp4(params: {
       ];
 
   if (resolvedTemplate === "kinetic_story_cards") {
-    const kineticFps = 12;
+    const kineticFps = 10;
     const sceneDurationsSec = sorted.map(
       (s, i) =>
         audioResult?.sceneDurationsSec[i] ??
@@ -549,8 +669,10 @@ export async function renderReelToMp4(params: {
     for (let i = 0; i < sorted.length; i++) {
       const scene = sorted[i]!;
       const sceneDur = sceneDurationsSec[i]!;
-      const frameCount = Math.max(12, Math.round(sceneDur * kineticFps));
+      const frameCount = Math.max(10, Math.round(sceneDur * kineticFps));
       const isLastScene = i === sorted.length - 1;
+      let cachedHoldKey = "";
+      let cachedHoldPath = "";
 
       for (let f = 0; f < frameCount; f++) {
         frameIdx += 1;
@@ -559,6 +681,21 @@ export async function renderReelToMp4(params: {
           0,
           totalKineticSec - (elapsedSec + localTimeSec),
         );
+        const framePath = path.join(
+          params.outDir,
+          `kframe-${String(frameIdx).padStart(5, "0")}.png`,
+        );
+
+        const isHoldPhase =
+          localTimeSec > 1.70 &&
+          (isLastScene || localTimeSec < sceneDur - 0.30);
+        const holdKey = `${i}:${Math.ceil(remainingTotalSec)}`;
+
+        if (isHoldPhase && holdKey === cachedHoldKey && cachedHoldPath) {
+          await fs.copyFile(cachedHoldPath, framePath);
+          continue;
+        }
+
         const svg = renderKineticStoryFrameSvg({
           scene,
           totalScenes: sorted.length,
@@ -574,15 +711,23 @@ export async function renderReelToMp4(params: {
           remainingTotalSec,
           isLastScene,
         });
-        const framePath = path.join(
-          params.outDir,
-          `kframe-${String(frameIdx).padStart(5, "0")}.png`,
-        );
         await rasterizeSvgToPng(svg, framePath, 1080, 1920);
+        if (isHoldPhase) {
+          cachedHoldKey = holdKey;
+          cachedHoldPath = framePath;
+        }
       }
 
       elapsedSec += sceneDur;
     }
+
+    const sfxPath = path.join(params.outDir, "kinetic-sfx.wav");
+    const sfxBuf = buildKineticSfxWav({
+      scenes: sorted,
+      sceneDurationsSec,
+      totalDurationSec: totalKineticSec,
+    });
+    await fs.writeFile(sfxPath, sfxBuf);
 
     const assPath = path.join(params.outDir, "captions.ass");
     const assContent = buildAnimatedAssSubtitles({
@@ -611,8 +756,14 @@ export async function renderReelToMp4(params: {
         "-i",
         framePattern,
         ...audioInputs,
-        "-vf",
-        `${assFilter},fps=24,format=yuv420p`,
+        "-i",
+        sfxPath,
+        "-filter_complex",
+        `[0:v]${assFilter},fps=24,format=yuv420p[vout];[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]`,
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
         "-c:v",
         "libx264",
         "-preset",

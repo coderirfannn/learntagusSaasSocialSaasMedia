@@ -446,7 +446,7 @@ router.get("/content/posts/:id/assets", requireAuth, async (req, res) => {
     if (
       latestJob &&
       (latestJob.status === "queued" || latestJob.status === "rendering") &&
-      Date.now() - latestJob.createdAt.getTime() > 5 * 60_000
+      Date.now() - latestJob.createdAt.getTime() > 8 * 60_000
     ) {
       const [timedOut] = await db
         .update(renderJobsTable)
