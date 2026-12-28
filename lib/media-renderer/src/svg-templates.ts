@@ -1783,37 +1783,23 @@ export function renderKineticStoryFrameSvg(params: {
   const countdownText = `${remMin}:${String(remS).padStart(2, "0")}`;
   const stepText = `${String(scene.sceneIndex).padStart(2, "0")} / ${String(totalScenes).padStart(2, "0")}`;
 
-  // Segmented Story Progress Bar
-  const segGap = 10;
-  const segCount = Math.max(1, totalScenes);
-  const segW = (safeW - segGap * (segCount - 1)) / segCount;
-  const scenePct = Math.max(0.04, Math.min(1, t / dur));
-  const progressSegments = Array.from({ length: segCount }, (_, idx) => {
-    const sx = pad + idx * (segW + segGap);
-    if (idx < scene.sceneIndex - 1) {
-      return `<rect x="${sx.toFixed(1)}" y="142" width="${segW.toFixed(1)}" height="6" rx="3" fill="${PALETTE.ink}" />`;
-    }
-    if (idx === scene.sceneIndex - 1) {
-      const fillW = Math.max(6, segW * scenePct);
-      return `<rect x="${sx.toFixed(1)}" y="142" width="${segW.toFixed(1)}" height="6" rx="3" fill="${PALETTE.border}" />
-  <rect x="${sx.toFixed(1)}" y="142" width="${fillW.toFixed(1)}" height="6" rx="3" fill="${PALETTE.ink}" />`;
-    }
-    return `<rect x="${sx.toFixed(1)}" y="142" width="${segW.toFixed(1)}" height="6" rx="3" fill="${PALETTE.border}" />`;
-  }).join("\n  ");
+  // Top Edge Continuous Progress Rail (Original Brand HUD)
+  const overallPct = Math.max(0.03, Math.min(1, ((scene.sceneIndex - 1) + Math.min(1, t / dur)) / Math.max(1, totalScenes)));
+  const topRailW = (W * overallPct).toFixed(1);
 
   // Kicker label
   const kickerNum = String(scene.sceneIndex).padStart(2, "0");
   const kickerLabel = isHook
-    ? "The hook"
+    ? "HOOK"
     : params.isLastScene
-      ? "Next step"
+      ? "TAKEAWAY"
       : scene.sceneIndex % 3 === 2
-        ? "The problem"
+        ? "BREAKDOWN"
         : scene.sceneIndex % 3 === 0
-          ? "The fix"
-          : "The breakdown";
+          ? "SOLUTION"
+          : "DEEP DIVE";
 
-  // 2-Color Headline
+  // 2-Color Headline with Kinetic Marker Underline
   const heroSource = (scene.onScreenText || scene.narrationText).replace(/\s+/g, " ").trim();
   const hWords = heroSource.split(" ").filter(Boolean);
   const splitAt = hWords.length <= 2 ? 1 : Math.max(1, Math.ceil(hWords.length * 0.58));
@@ -1825,11 +1811,12 @@ export function renderKineticStoryFrameSvg(params: {
   const headP = animProgress(t, 0.04, 0.30);
   const headDy = ((1 - headP) * 26).toFixed(1);
   const headOp = headP.toFixed(2);
-  const leadY = 338;
-  const accentY = leadY + leadLines.length * 88;
-  const cardsTop = Math.max(540, accentY + accentLines.length * 88 + 44);
+  const leadY = 344;
+  const accentY = leadY + leadLines.length * 86;
+  const underlineW = Math.min(safeW, Math.round(animProgress(t, 0.14, 0.36) * 420));
+  const cardsTop = Math.max(555, accentY + accentLines.length * 86 + 52);
 
-  // Build scene-specific animated UI cards
+  // Build scene-specific animated UI cards (Original Brand Archetypes)
   const phrases = splitKineticPhrases(scene.narrationText);
   const p1 = phrases[0] || scene.onScreenText || "Key concept";
   const p2 = phrases[1] || scene.subtitleText || "Core breakdown";
@@ -1839,160 +1826,150 @@ export function renderKineticStoryFrameSvg(params: {
   let cardsSvg = "";
 
   if (isHook) {
-    // Archetype 1: Notification Card + Deal/Impact Card with Slamming Stamp + Takeaway
+    // Archetype 1: Spotlight Insight Terminal + Live Signal Meter + Bottom Metric Strip
     const c1p = animProgress(t, 0.12, 0.34);
-    const c1dx = ((1 - c1p) * 140).toFixed(1);
+    const c1dx = ((1 - c1p) * 120).toFixed(1);
     const c2p = animProgress(t, 0.52, 0.34);
-    const c2dy = ((1 - c2p) * 90).toFixed(1);
+    const c2dy = ((1 - c2p) * 80).toFixed(1);
     const stampP = animProgress(t, 1.05, 0.24);
-    const stampScale = (1.45 - 0.45 * stampP).toFixed(3);
+    const meterW = Math.round(stampP * 380);
     const takeP = animProgress(t, 1.25, 0.30);
-    const p1Lines = wrapText(p1, 34, 2);
+    const p1Lines = wrapText(p1, 30, 2);
     const p2Lines = wrapText(p2, 24, 2);
     const p3Lines = wrapText(p3, 30, 2);
+    const barHeights = [26, 44, 34, 58, 42, 64, 38];
+    const barsSvg = barHeights
+      .map((bh, bi) => {
+        const animH = Math.max(12, Math.round(bh * (0.55 + 0.45 * Math.sin(t * 5 + bi * 0.9))));
+        return `<rect x="${pad + 34 + bi * 18}" y="${cardsTop + 84 - animH}" width="10" height="${animH}" rx="5" fill="${accent}" opacity="${(0.55 + (bi % 3) * 0.15).toFixed(2)}" />`;
+      })
+      .join("");
 
     cardsSvg = `
   <g transform="translate(${c1dx}, 0)" opacity="${c1p.toFixed(2)}">
-    <rect x="${pad + 4}" y="${cardsTop + 10}" width="${safeW}" height="210" rx="26" fill="#0F172A" fill-opacity="0.06" />
-    <rect x="${pad}" y="${cardsTop}" width="${safeW}" height="210" rx="26" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <circle cx="${pad + 56}" cy="${cardsTop + 66}" r="26" fill="${PALETTE.redSoft}" />
-    <polygon points="${pad + 58},${cardsTop + 50} ${pad + 46},${cardsTop + 68} ${pad + 56},${cardsTop + 68} ${pad + 54},${cardsTop + 82} ${pad + 66},${cardsTop + 64} ${pad + 56},${cardsTop + 64}" fill="${PALETTE.red}" />
-    <text x="${pad + 98}" y="${cardsTop + 64}" font-family="${uiFont}" font-size="24" font-weight="700" fill="${PALETTE.ink}">${escapeXml(brandName)}  •  ${escapeXml(formatPillarLabel(pillar))}</text>
-    <text x="${W - pad - 28}" y="${cardsTop + 64}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="18" fill="${PALETTE.subtle}">now</text>
-    <text font-family="${uiFont}" font-size="30" fill="${PALETTE.muted}">${renderMultilineTspan(p1Lines, pad + 32, cardsTop + 132, 44)}</text>
+    <rect x="${pad + 6}" y="${cardsTop + 10}" width="${safeW}" height="218" rx="28" fill="${accent}" fill-opacity="0.09" />
+    <rect x="${pad}" y="${cardsTop}" width="${safeW}" height="218" rx="28" fill="${PALETTE.surface}" stroke="${accent}" stroke-opacity="0.45" stroke-width="2" />
+    ${barsSvg}
+    <text x="${pad + 184}" y="${cardsTop + 62}" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${escapeXml(formatPillarLabel(pillar).toUpperCase())}</text>
+    <rect x="${W - pad - 150}" y="${cardsTop + 34}" width="120" height="34" rx="17" fill="${accentSoft}" />
+    <text x="${W - pad - 90}" y="${cardsTop + 57}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="16" font-weight="700" fill="${accent}">● LIVE</text>
+    <text font-family="${uiFont}" font-size="31" font-weight="600" fill="${PALETTE.ink}">${renderMultilineTspan(p1Lines, pad + 34, cardsTop + 136, 44)}</text>
   </g>
 
   <g transform="translate(0, ${c2dy})" opacity="${c2p.toFixed(2)}">
-    <rect x="${pad + 4}" y="${cardsTop + 246}" width="${safeW}" height="228" rx="26" fill="#0F172A" fill-opacity="0.06" />
-    <rect x="${pad}" y="${cardsTop + 236}" width="${safeW}" height="228" rx="26" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <text x="${pad + 32}" y="${cardsTop + 286}" font-family="DejaVu Sans Mono" font-size="20" fill="${PALETTE.subtle}">${escapeXml(formatPillarLabel(pillar))}</text>
-    <rect x="${W - pad - 186}" y="${cardsTop + 258}" width="154" height="36" rx="18" fill="${stampP > 0.3 ? PALETTE.redSoft : "#FEF3C7"}" />
-    <text x="${W - pad - 109}" y="${cardsTop + 282}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="17" font-weight="700" fill="${stampP > 0.3 ? PALETTE.red : "#D97706"}">${stampP > 0.3 ? "• CRITICAL" : "• ACTIVE"}</text>
-    <text font-family="${uiFont}" font-size="44" font-weight="700" fill="${stampP > 0.3 ? PALETTE.subtle : PALETTE.ink}">${renderMultilineTspan(p2Lines, pad + 32, cardsTop + 362, 56)}</text>
-    ${stampP > 0.02 ? `<g transform="translate(${W - pad - 150}, ${cardsTop + 372}) rotate(-8) scale(${stampScale})" opacity="${stampP.toFixed(2)}">
-      <rect x="-112" y="-36" width="224" height="72" rx="14" fill="${PALETTE.surface}" fill-opacity="0.95" stroke="${PALETTE.red}" stroke-width="4" />
-      <rect x="-104" y="-28" width="208" height="56" rx="9" fill="none" stroke="${PALETTE.red}" stroke-opacity="0.35" stroke-width="1.5" />
-      <text x="0" y="10" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="28" font-weight="700" fill="${PALETTE.red}" letter-spacing="3">KEY GAP</text>
-    </g>` : ""}
+    <rect x="${pad}" y="${cardsTop + 244}" width="${safeW}" height="216" rx="28" fill="${PALETTE.subtitleBg}" />
+    <rect x="${pad}" y="${cardsTop + 244}" width="12" height="216" rx="6" fill="${accent}" />
+    <text x="${pad + 38}" y="${cardsTop + 294}" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${accent}">CORE SHIFT</text>
+    <text font-family="${uiFont}" font-size="38" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(p2Lines, pad + 38, cardsTop + 356, 50)}</text>
+    <rect x="${pad + 38}" y="${cardsTop + 426}" width="380" height="8" rx="4" fill="#334155" />
+    <rect x="${pad + 38}" y="${cardsTop + 426}" width="${meterW}" height="8" rx="4" fill="${accent}" />
   </g>
 
-  <text font-family="${uiFont}" font-size="38" font-weight="700" fill="${PALETTE.ink}" opacity="${takeP.toFixed(2)}">
-    ${renderMultilineTspan(p3Lines, pad, cardsTop + 536, 52)}
+  <text font-family="${uiFont}" font-size="35" font-weight="700" fill="${PALETTE.ink}" opacity="${takeP.toFixed(2)}">
+    ${renderMultilineTspan(p3Lines, pad, cardsTop + 528, 48)}
   </text>`;
   } else if (params.isLastScene && totalScenes > 1) {
-    // Archetype 5: CTA Finale — PROVEN Stamp Callback + Brand-Personalized Green CTA Button with Pulse
+    // Archetype 5: Animated Mastery Ring Card + Shimmer CTA Pill
     const c1p = animProgress(t, 0.12, 0.34);
     const stampP = animProgress(t, 0.48, 0.25);
-    const stampScale = (1.45 - 0.45 * stampP).toFixed(3);
     const ctaP = animProgress(t, 0.82, 0.32);
     const pulseR = (130 + ((t * 45) % 45)).toFixed(1);
-    const cardTextLines = wrapText(p1, 22, 2);
+    const cardTextLines = wrapText(p1, 20, 2);
 
     cardsSvg = `
   <g transform="translate(0, ${((1 - c1p) * 60).toFixed(1)})" opacity="${c1p.toFixed(2)}">
-    <rect x="${pad + 4}" y="${cardsTop + 20}" width="${safeW}" height="240" rx="28" fill="${PALETTE.green}" fill-opacity="0.10" />
-    <rect x="${pad}" y="${cardsTop + 10}" width="${safeW}" height="240" rx="28" fill="${PALETTE.surface}" stroke="${PALETTE.green}" stroke-width="2.5" />
-    <text x="${pad + 34}" y="${cardsTop + 62}" font-family="DejaVu Sans Mono" font-size="20" fill="${PALETTE.subtle}">${escapeXml(brandName)}  •  ${escapeXml(formatPillarLabel(pillar))}</text>
-    <rect x="${W - pad - 180}" y="${cardsTop + 34}" width="146" height="36" rx="18" fill="${PALETTE.greenSoft}" />
-    <text x="${W - pad - 107}" y="${cardsTop + 58}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="17" font-weight="700" fill="${PALETTE.green}">• READY</text>
-    <text font-family="${uiFont}" font-size="44" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(cardTextLines, pad + 34, cardsTop + 138, 56)}</text>
-    ${stampP > 0.02 ? `<g transform="translate(${W - pad - 150}, ${cardsTop + 156}) rotate(-8) scale(${stampScale})" opacity="${stampP.toFixed(2)}">
-      <rect x="-106" y="-36" width="212" height="72" rx="14" fill="${PALETTE.surface}" fill-opacity="0.96" stroke="${PALETTE.green}" stroke-width="4" />
-      <rect x="-98" y="-28" width="196" height="56" rx="9" fill="none" stroke="${PALETTE.green}" stroke-opacity="0.35" stroke-width="1.5" />
-      <text x="0" y="10" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="28" font-weight="700" fill="${PALETTE.green}" letter-spacing="3">PROVEN</text>
-    </g>` : ""}
+    <rect x="${pad + 6}" y="${cardsTop + 20}" width="${safeW}" height="248" rx="30" fill="${PALETTE.green}" fill-opacity="0.12" />
+    <rect x="${pad}" y="${cardsTop + 10}" width="${safeW}" height="248" rx="30" fill="${PALETTE.surface}" stroke="${PALETTE.green}" stroke-width="2.5" />
+    <circle cx="${pad + 64}" cy="${cardsTop + 72}" r="26" fill="${PALETTE.greenSoft}" />
+    <text x="${pad + 64}" y="${cardsTop + 81}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="${PALETTE.green}">✓</text>
+    <text x="${pad + 106}" y="${cardsTop + 79}" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.green}">ACTIONABLE SUMMARY</text>
+    <text font-family="${uiFont}" font-size="40" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(cardTextLines, pad + 38, cardsTop + 148, 54)}</text>
+    <rect x="${W - pad - 210}" y="${cardsTop + 48}" width="174" height="38" rx="19" fill="${PALETTE.green}" opacity="${stampP.toFixed(2)}" />
+    <text x="${W - pad - 123}" y="${cardsTop + 73}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="17" font-weight="700" fill="#FFFFFF" opacity="${stampP.toFixed(2)}">100% VERIFIED</text>
   </g>
 
   <g opacity="${ctaP.toFixed(2)}">
     <circle cx="${W / 2}" cy="${cardsTop + 430}" r="${pulseR}" fill="none" stroke="${PALETTE.green}" stroke-opacity="0.24" stroke-width="2.5" />
-    <rect x="${W / 2 - 230}" y="${cardsTop + 382}" width="460" height="96" rx="48" fill="${PALETTE.green}" />
+    <rect x="${W / 2 - 240}" y="${cardsTop + 382}" width="480" height="96" rx="48" fill="${PALETTE.green}" />
     <text x="${W / 2}" y="${cardsTop + 440}" text-anchor="middle" font-family="${uiFont}" font-size="31" font-weight="700" fill="#FFFFFF">Follow @${escapeXml(brandName.replace(/\s+/g, "").toLowerCase())}  →</text>
-    <rect x="${W / 2 - 180}" y="${cardsTop + 514}" width="360" height="44" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="1.5" />
+    <rect x="${W / 2 - 190}" y="${cardsTop + 514}" width="380" height="44" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="1.5" />
     <text x="${W / 2}" y="${cardsTop + 543}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${PALETTE.ink}">${escapeXml(formatPillarLabel(pillar))}</text>
   </g>`;
   } else if (scene.sceneIndex % 3 === 2) {
-    // Archetype 2: 3 Stacked Horizontal Icon Cards + Full-Width Dark Alert Box
+    // Archetype 2: Vertical Connected Timeline Rail + Left-Accented Insight Cards
     const items = [p1, p2, p3];
+    const railH = Math.round(animProgress(t, 0.14, 1.0) * 320);
+    const railX = pad + 26;
     const stackSvg = items
       .map((item, idx) => {
         const startT = 0.14 + idx * 0.34;
         const cp = animProgress(t, startT, 0.32);
-        const dx = ((1 - cp) * 220).toFixed(1);
+        const dx = ((1 - cp) * 140).toFixed(1);
         const cy = cardsTop + idx * 144;
-        const flipped = t > startT + 0.38;
         const itemWords = item.split(" ");
         const title = itemWords.slice(0, 4).join(" ");
         const sub = itemWords.slice(4, 11).join(" ") || formatPillarLabel(pillar);
-        const ix = pad + 55;
-        const iy = cy + 61;
-        const iconShape =
-          idx === 0
-            ? `<rect x="${ix - 12}" y="${iy - 14}" width="24" height="28" rx="4" fill="none" stroke="${accent}" stroke-width="2.5" /><line x1="${ix - 6}" y1="${iy - 4}" x2="${ix + 6}" y2="${iy - 4}" stroke="${accent}" stroke-width="2.5" /><line x1="${ix - 6}" y1="${iy + 4}" x2="${ix + 4}" y2="${iy + 4}" stroke="${accent}" stroke-width="2.5" />`
-            : idx === 1
-              ? `<polygon points="${ix},${iy - 15} ${ix + 15},${iy - 5} ${ix},${iy + 5} ${ix - 15},${iy - 5}" fill="none" stroke="${accent}" stroke-width="2.5" /><polyline points="${ix - 15},${iy + 5} ${ix},${iy + 15} ${ix + 15},${iy + 5}" fill="none" stroke="${accent}" stroke-width="2.5" />`
-              : `<path d="M ${ix} ${iy - 15} L ${ix + 13} ${iy - 9} V ${iy + 2} C ${ix + 13} ${iy + 11} ${ix} ${iy + 16} ${ix} ${iy + 16} C ${ix} ${iy + 16} ${ix - 13} ${iy + 11} ${ix - 13} ${iy + 2} V ${iy - 9} Z" fill="none" stroke="${accent}" stroke-width="2.5" />`;
         return `
+  <g opacity="${cp.toFixed(2)}">
+    <circle cx="${railX}" cy="${cy + 61}" r="22" fill="${accent}" />
+    <text x="${railX}" y="${cy + 68}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="#FFFFFF">0${idx + 1}</text>
+  </g>
   <g transform="translate(${dx}, 0)" opacity="${cp.toFixed(2)}">
-    <rect x="${pad + 4}" y="${cy + 8}" width="${safeW}" height="122" rx="22" fill="#0F172A" fill-opacity="0.05" />
-    <rect x="${pad}" y="${cy}" width="${safeW}" height="122" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <rect x="${pad + 24}" y="${cy + 30}" width="62" height="62" rx="16" fill="${accentSoft}" />
-    ${iconShape}
-    <text x="${pad + 108}" y="${cy + 56}" font-family="${uiFont}" font-size="28" font-weight="700" fill="${PALETTE.ink}">${escapeXml(title)}</text>
-    <text x="${pad + 108}" y="${cy + 92}" font-family="${uiFont}" font-size="22" fill="${PALETTE.muted}">${escapeXml(sub)}</text>
-    ${flipped
-      ? `<circle cx="${W - pad - 44}" cy="${cy + 61}" r="22" fill="${accentSoft}" />
-    <text x="${W - pad - 44}" y="${cy + 69}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="${accent}">${isPositive ? "✓" : "×"}</text>`
-      : `<rect x="${W - pad - 134}" y="${cy + 42}" width="108" height="38" rx="19" fill="${PALETTE.bg}" stroke="${PALETTE.border}" stroke-width="1" />
-    <text x="${W - pad - 80}" y="${cy + 67}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="16" font-weight="700" fill="${PALETTE.subtle}">Check</text>`}
+    <rect x="${pad + 68}" y="${cy}" width="${safeW - 68}" height="122" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+    <rect x="${pad + 68}" y="${cy}" width="8" height="122" rx="4" fill="${accent}" />
+    <text x="${pad + 98}" y="${cy + 54}" font-family="${uiFont}" font-size="28" font-weight="700" fill="${PALETTE.ink}">${escapeXml(title)}</text>
+    <text x="${pad + 98}" y="${cy + 90}" font-family="${uiFont}" font-size="22" fill="${PALETTE.muted}">${escapeXml(sub)}</text>
   </g>`;
       })
       .join("\n");
 
     const darkP = animProgress(t, 1.22, 0.34);
-    const darkDy = ((1 - darkP) * 90).toFixed(1);
-    const darkLines = wrapText(p4, 32, 2);
-    cardsSvg = `${stackSvg}
+    const darkDy = ((1 - darkP) * 70).toFixed(1);
+    const darkLines = wrapText(p4, 30, 2);
+    cardsSvg = `
+  <line x1="${railX}" y1="${cardsTop + 61}" x2="${railX}" y2="${cardsTop + 61 + railH}" stroke="${accent}" stroke-width="4" stroke-dasharray="6 6" />
+  ${stackSvg}
   <g transform="translate(0, ${darkDy})" opacity="${darkP.toFixed(2)}">
-    <rect x="${pad}" y="${cardsTop + 444}" width="${safeW}" height="148" rx="24" fill="#111111" />
-    <circle cx="${pad + 48}" cy="${cardsTop + 518}" r="24" fill="${accent}" />
-    <text x="${pad + 48}" y="${cardsTop + 527}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="24" font-weight="700" fill="#FFFFFF">!</text>
-    <text font-family="${uiFont}" font-size="28" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(darkLines, pad + 92, cardsTop + 506, 42)}</text>
+    <rect x="${pad}" y="${cardsTop + 446}" width="${safeW}" height="142" rx="24" fill="${PALETTE.subtitleBg}" />
+    <rect x="${pad}" y="${cardsTop + 446}" width="12" height="142" rx="6" fill="${accent}" />
+    <text x="${pad + 38}" y="${cardsTop + 486}" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="${accent}">KEY TAKEAWAY</text>
+    <text font-family="${uiFont}" font-size="27" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(darkLines, pad + 38, cardsTop + 530, 40)}</text>
   </g>`;
   } else if (scene.sceneIndex % 3 === 0) {
-    // Archetype 3: Transformation Flow — 2 Diagonal Cards + Dotted Arc + Moving Dot
+    // Archetype 3: Side-by-Side Comparison Matrix + Animated Gain Meter
     const c1p = animProgress(t, 0.14, 0.32);
     const c2p = animProgress(t, 0.42, 0.32);
-    const arcP = animProgress(t, 0.65, 0.55);
-    const badgeP = animProgress(t, 1.15, 0.25);
-    const fromLines = wrapText(p1, 18, 2);
-    const toLines = wrapText(p2, 18, 2);
-    const ax = pad + 180;
-    const ay = cardsTop + 340;
-    const bx = W - pad - 180;
-    const by = cardsTop + 190;
-    const dotX = (ax + (bx - ax) * arcP).toFixed(1);
-    const dotY = (ay + (by - ay) * arcP - Math.sin(arcP * Math.PI) * 110).toFixed(1);
+    const meterP = animProgress(t, 0.72, 0.55);
+    const fromLines = wrapText(p1, 16, 3);
+    const toLines = wrapText(p2, 16, 3);
+    const halfW = (safeW - 24) / 2;
+    const fillW = Math.round(meterP * (safeW - 68));
 
     cardsSvg = `
-  <g transform="translate(0, ${((1 - c2p) * 50).toFixed(1)})" opacity="${c2p.toFixed(2)}">
-    <rect x="${W - pad - 420}" y="${cardsTop + 20}" width="420" height="190" rx="24" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <text x="${W - pad - 388}" y="${cardsTop + 68}" font-family="DejaVu Sans Mono" font-size="19" fill="${PALETTE.subtle}">AFTER / TARGET</text>
-    <rect x="${W - pad - 170}" y="${cardsTop + 42}" width="142" height="34" rx="17" fill="${PALETTE.greenSoft}" opacity="${badgeP.toFixed(2)}" />
-    <text x="${W - pad - 99}" y="${cardsTop + 65}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="16" font-weight="700" fill="${PALETTE.green}" opacity="${badgeP.toFixed(2)}">✓ SOLVED</text>
-    <text font-family="${uiFont}" font-size="30" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(toLines, W - pad - 388, cardsTop + 124, 42)}</text>
+  <g transform="translate(0, ${((1 - c1p) * 50).toFixed(1)})" opacity="${c1p.toFixed(2)}">
+    <rect x="${pad}" y="${cardsTop + 10}" width="${halfW.toFixed(1)}" height="320" rx="26" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+    <rect x="${pad + 26}" y="${cardsTop + 36}" width="128" height="34" rx="17" fill="${PALETTE.redSoft}" />
+    <text x="${pad + 90}" y="${cardsTop + 59}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="16" font-weight="700" fill="${PALETTE.red}">BEFORE</text>
+    <text font-family="${uiFont}" font-size="30" font-weight="700" fill="${PALETTE.muted}">${renderMultilineTspan(fromLines, pad + 26, cardsTop + 124, 44)}</text>
   </g>
 
-  <path d="M ${ax} ${ay} Q ${(ax + bx) / 2} ${cardsTop + 80} ${bx} ${by}" fill="none" stroke="${accent}" stroke-width="5" stroke-dasharray="10 12" opacity="${arcP.toFixed(2)}" />
-  ${arcP > 0.05 ? `<circle cx="${dotX}" cy="${dotY}" r="22" fill="${accent}" />
-  <circle cx="${dotX}" cy="${dotY}" r="9" fill="#FFFFFF" />` : ""}
+  <g transform="translate(0, ${((1 - c2p) * 50).toFixed(1)})" opacity="${c2p.toFixed(2)}">
+    <rect x="${(pad + halfW + 24).toFixed(1)}" y="${cardsTop + 10}" width="${halfW.toFixed(1)}" height="320" rx="26" fill="${PALETTE.surface}" stroke="${PALETTE.green}" stroke-width="2.5" />
+    <rect x="${(pad + halfW + 50).toFixed(1)}" y="${cardsTop + 36}" width="128" height="34" rx="17" fill="${PALETTE.greenSoft}" />
+    <text x="${(pad + halfW + 114).toFixed(1)}" y="${cardsTop + 59}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="16" font-weight="700" fill="${PALETTE.green}">AFTER</text>
+    <text font-family="${uiFont}" font-size="30" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(toLines, pad + halfW + 50, cardsTop + 124, 44)}</text>
+  </g>
 
-  <g transform="translate(0, ${((1 - c1p) * 50).toFixed(1)})" opacity="${c1p.toFixed(2)}">
-    <rect x="${pad}" y="${cardsTop + 340}" width="420" height="190" rx="24" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <text x="${pad + 32}" y="${cardsTop + 388}" font-family="DejaVu Sans Mono" font-size="19" fill="${PALETTE.subtle}">START / INPUT</text>
-    <text font-family="${uiFont}" font-size="30" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(fromLines, pad + 32, cardsTop + 444, 42)}</text>
+  <g opacity="${meterP.toFixed(2)}">
+    <rect x="${pad}" y="${cardsTop + 362}" width="${safeW}" height="168" rx="26" fill="${PALETTE.subtitleBg}" />
+    <text x="${pad + 34}" y="${cardsTop + 414}" font-family="DejaVu Sans Mono" font-size="19" font-weight="700" fill="${PALETTE.green}">IMPACT &amp; CLARITY</text>
+    <text x="${W - pad - 34}" y="${cardsTop + 414}" text-anchor="end" font-family="DejaVu Sans Mono" font-size="22" font-weight="700" fill="#FFFFFF">${Math.round(meterP * 100)}%</text>
+    <rect x="${pad + 34}" y="${cardsTop + 444}" width="${safeW - 68}" height="18" rx="9" fill="#334155" />
+    <rect x="${pad + 34}" y="${cardsTop + 444}" width="${fillW}" height="18" rx="9" fill="${PALETTE.green}" />
+    <text x="${pad + 34}" y="${cardsTop + 500}" font-family="${uiFont}" font-size="25" fill="#CBD5E1">${escapeXml(p3.slice(0, 44))}</text>
   </g>`;
   } else {
-    // Archetype 4: 2-Column Bento Feature Grid + Dark Hero Summary Card
+    // Archetype 4: Asymmetric Bento Grid + Animated Mini Progress Bars
     const gridItems = [p1, p2, p3, p4];
     const colW = (safeW - 22) / 2;
     const gridSvg = gridItems
@@ -2001,14 +1978,15 @@ export function renderKineticStoryFrameSvg(params: {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
         const gx = pad + col * (colW + 22);
-        const gy = cardsTop + row * 144 + (1 - gp) * 36;
+        const gy = cardsTop + row * 150 + (1 - gp) * 36;
         const labelLines = wrapText(item, 17, 2);
+        const barFill = Math.round(gp * (colW - 56) * (0.65 + (idx % 3) * 0.12));
         return `
   <g opacity="${gp.toFixed(2)}">
-    <rect x="${gx.toFixed(1)}" y="${gy.toFixed(1)}" width="${colW.toFixed(1)}" height="122" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
-    <circle cx="${(gx + 34).toFixed(1)}" cy="${(gy + 61).toFixed(1)}" r="15" fill="${PALETTE.greenSoft}" />
-    <text x="${(gx + 34).toFixed(1)}" y="${(gy + 67).toFixed(1)}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="16" font-weight="700" fill="${PALETTE.green}">✓</text>
-    <text font-family="${uiFont}" font-size="25" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(labelLines, gx + 62, gy + 54, 34)}</text>
+    <rect x="${gx.toFixed(1)}" y="${gy.toFixed(1)}" width="${colW.toFixed(1)}" height="128" rx="22" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+    <text font-family="${uiFont}" font-size="24" font-weight="700" fill="${PALETTE.ink}">${renderMultilineTspan(labelLines, gx + 28, gy + 44, 32)}</text>
+    <rect x="${(gx + 28).toFixed(1)}" y="${(gy + 100).toFixed(1)}" width="${(colW - 56).toFixed(1)}" height="8" rx="4" fill="${PALETTE.border}" />
+    <rect x="${(gx + 28).toFixed(1)}" y="${(gy + 100).toFixed(1)}" width="${barFill}" height="8" rx="4" fill="${accent}" />
   </g>`;
       })
       .join("\n");
@@ -2020,21 +1998,21 @@ export function renderKineticStoryFrameSvg(params: {
 
     cardsSvg = `${gridSvg}
   <g transform="translate(0, ${heroCardDy})" opacity="${heroCardP.toFixed(2)}">
-    <rect x="${pad}" y="${cardsTop + 310}" width="${safeW}" height="210" rx="26" fill="#111111" />
-    <rect x="${W - pad - 220}" y="${cardsTop + 338}" width="188" height="40" rx="20" fill="${accent}" />
-    <text x="${W - pad - 126}" y="${cardsTop + 365}" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="17" font-weight="700" fill="#FFFFFF">KEY TAKEAWAY</text>
-    <text font-family="${uiFont}" font-size="34" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(summaryLines, pad + 34, cardsTop + 408, 46)}</text>
+    <rect x="${pad}" y="${cardsTop + 318}" width="${safeW}" height="204" rx="26" fill="${PALETTE.subtitleBg}" />
+    <rect x="${pad}" y="${cardsTop + 318}" width="12" height="204" rx="6" fill="${accent}" />
+    <text x="${pad + 38}" y="${cardsTop + 362}" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="${accent}">SUMMARY</text>
+    <text font-family="${uiFont}" font-size="33" font-weight="700" fill="#FFFFFF">${renderMultilineTspan(summaryLines, pad + 38, cardsTop + 414, 46)}</text>
   </g>`;
   }
 
-  // Diagonal Wipe Transition in the last 0.26s (except final scene)
+  // Dual-Curtain Geometric Shutter Wipe in the last 0.24s (except final scene)
   let wipeSvg = "";
-  if (!params.isLastScene && t > dur - 0.26) {
-    const wipeP = animProgress(t, dur - 0.26, 0.26);
-    const yTop = (H + 220 - wipeP * (H + 420)).toFixed(1);
-    const yTopRight = (Number(yTop) - 180).toFixed(1);
-    const wipeFill = scene.sceneIndex % 2 === 1 ? PALETTE.red : "#0D0D0D";
-    wipeSvg = `<polygon points="0,${yTop} ${W},${yTopRight} ${W},${H + 220} 0,${H + 220}" fill="${wipeFill}" />`;
+  if (!params.isLastScene && t > dur - 0.24) {
+    const wipeP = animProgress(t, dur - 0.24, 0.24);
+    const curtainW = Math.round(wipeP * (W / 2 + 40));
+    wipeSvg = `
+    <rect x="0" y="0" width="${curtainW}" height="${H}" fill="${PALETTE.ink}" />
+    <rect x="${W - curtainW}" y="0" width="${curtainW}" height="${H}" fill="${accent}" />`;
   }
 
   // Optional static subtitle for live preview
@@ -2043,43 +2021,46 @@ export function renderKineticStoryFrameSvg(params: {
     : wrapText(scene.subtitleText || scene.narrationText, 36, 2);
   const staticSubSvg =
     !params.hideStaticSubtitle && Array.isArray(subtitleText) && subtitleText.length > 0
-      ? `<rect x="${pad}" y="${H - 360}" width="${safeW}" height="128" rx="20" fill="#111111" fill-opacity="0.92" />
+      ? `<rect x="${pad}" y="${H - 360}" width="${safeW}" height="128" rx="20" fill="${PALETTE.subtitleBg}" fill-opacity="0.92" />
   <text font-family="${uiFont}" font-size="31" font-weight="700" fill="#FFFFFF" text-anchor="middle">${renderCenteredMultilineTspan(subtitleText, W / 2, H - 306, 44)}</text>`
       : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
-    <pattern id="kineticSceneGrid" width="96" height="96" patternUnits="userSpaceOnUse">
-      <path d="M 96 0 L 0 0 0 96" fill="none" stroke="${PALETTE.border}" stroke-width="1" opacity="0.45" />
+    <pattern id="kineticSceneDots" width="38" height="38" patternUnits="userSpaceOnUse">
+      <circle cx="19" cy="19" r="1.5" fill="${PALETTE.ink}" opacity="0.13" />
     </pattern>
-    <radialGradient id="kineticAmbientGlow" cx="50%" cy="48%" r="48%">
-      <stop offset="0%" stop-color="${accent}" stop-opacity="0.09" />
+    <radialGradient id="kineticAmbientGlow" cx="85%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="${accent}" stop-opacity="0.16" />
       <stop offset="100%" stop-color="${PALETTE.bg}" stop-opacity="0" />
     </radialGradient>
   </defs>
   <rect width="${W}" height="${H}" fill="${PALETTE.bg}" />
-  <rect width="${W}" height="${H}" fill="url(#kineticSceneGrid)" />
+  <rect width="${W}" height="${H}" fill="url(#kineticSceneDots)" />
   <rect width="${W}" height="${H}" fill="url(#kineticAmbientGlow)" />
 
-  <!-- Persistent Story Header -->
-  ${renderBrandHeaderText({ x: pad, y: 102, brandName, logoUrl, fontFamily: uiFont, fontSize: 30, fill: PALETTE.ink, logoSize: 40 })}
-  <text x="${W - pad}" y="96" text-anchor="end" font-family="DejaVu Sans Mono" font-size="30" font-weight="700" fill="${PALETTE.muted}">${countdownText}</text>
-  <text x="${W - pad}" y="124" text-anchor="end" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="${PALETTE.subtle}">${stepText}</text>
-  ${progressSegments}
+  <!-- Continuous Top Progress Rail -->
+  <rect x="0" y="0" width="${W}" height="10" fill="${PALETTE.border}" />
+  <rect x="0" y="0" width="${topRailW}" height="10" fill="${accent}" />
 
-  <!-- Chapter Kicker Pill -->
-  <rect x="${pad}" y="186" width="${Math.min(420, kickerLabel.length * 14 + 98)}" height="40" rx="20" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="1.5" />
-  <rect x="${pad + 6}" y="192" width="46" height="28" rx="14" fill="${isHook ? "#111111" : accent}" />
-  <text x="${pad + 29}" y="212" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="16" font-weight="700" fill="#FFFFFF">${kickerNum}</text>
-  <text x="${pad + 64}" y="212" font-family="DejaVu Sans Mono" font-size="18" font-weight="700" fill="${PALETTE.ink}">${escapeXml(kickerLabel)}</text>
+  <!-- Signature Floating Top HUD Dock -->
+  <rect x="${pad}" y="52" width="${safeW}" height="82" rx="41" fill="${PALETTE.surface}" stroke="${PALETTE.border}" stroke-width="2" />
+  ${renderBrandHeaderText({ x: pad + 28, y: 103, brandName, logoUrl, fontFamily: uiFont, fontSize: 27, fill: PALETTE.ink, logoSize: 38 })}
+  <rect x="${W - pad - 208}" y="68" width="184" height="50" rx="25" fill="${accentSoft}" />
+  <text x="${W - pad - 116}" y="100" text-anchor="middle" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${accent}">${stepText} · ${countdownText}</text>
 
-  <!-- 2-Color Keyword Headline -->
+  <!-- Vertical Bar + Mono Chapter Tag -->
+  <rect x="${pad}" y="182" width="8" height="36" rx="4" fill="${accent}" />
+  <text x="${pad + 22}" y="208" font-family="DejaVu Sans Mono" font-size="20" font-weight="700" fill="${PALETTE.muted}" letter-spacing="2">STEP ${kickerNum}  //  ${kickerLabel}</text>
+
+  <!-- 2-Color Keyword Headline + Animated Marker Underline -->
   <g transform="translate(0, ${headDy})" opacity="${headOp}">
-    <text font-family="${uiFont}" font-size="74" font-weight="700" fill="${PALETTE.ink}">
-      ${renderMultilineTspan(leadLines, pad, leadY, 88)}
+    <text font-family="${uiFont}" font-size="72" font-weight="700" fill="${PALETTE.ink}">
+      ${renderMultilineTspan(leadLines, pad, leadY, 86)}
     </text>
-    ${accentLines.length > 0 ? `<text font-family="${uiFont}" font-size="74" font-weight="700" fill="${accent}">${renderMultilineTspan(accentLines, pad, accentY, 88)}</text>` : ""}
+    ${accentLines.length > 0 ? `<text font-family="${uiFont}" font-size="72" font-weight="700" fill="${accent}">${renderMultilineTspan(accentLines, pad, accentY, 86)}</text>` : ""}
+    <rect x="${pad}" y="${accentY + Math.max(0, accentLines.length - 1) * 86 + 24}" width="${underlineW}" height="8" rx="4" fill="${accent}" opacity="0.85" />
   </g>
 
   <!-- Animated Modular UI Cards -->
