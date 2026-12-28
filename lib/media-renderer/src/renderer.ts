@@ -729,6 +729,33 @@ export async function renderReelToMp4(params: {
     });
     await fs.writeFile(sfxPath, sfxBuf);
 
+    const mixedWithSfxPath = path.join(params.outDir, "kinetic-final-audio.wav");
+    let finalAudioInputs = audioInputs;
+    try {
+      await execFileAsync(
+        ffmpegBin,
+        [
+          "-y",
+          ...audioInputs,
+          "-i",
+          sfxPath,
+          "-filter_complex",
+          "[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a0];[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a1];[a0][a1]amix=inputs=2:duration=first:dropout_transition=0,volume=1.8[aout]",
+          "-map",
+          "[aout]",
+          "-ar",
+          "44100",
+          "-ac",
+          "2",
+          mixedWithSfxPath,
+        ],
+        { timeout: 30_000 },
+      );
+      finalAudioInputs = ["-i", mixedWithSfxPath];
+    } catch {
+      finalAudioInputs = audioInputs;
+    }
+
     const assPath = path.join(params.outDir, "captions.ass");
     const assContent = buildAnimatedAssSubtitles({
       scenes: sorted,
@@ -755,15 +782,9 @@ export async function renderReelToMp4(params: {
         String(kineticFps),
         "-i",
         framePattern,
-        ...audioInputs,
-        "-i",
-        sfxPath,
-        "-filter_complex",
-        `[0:v]${assFilter},fps=24,format=yuv420p[vout];[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]`,
-        "-map",
-        "[vout]",
-        "-map",
-        "[aout]",
+        ...finalAudioInputs,
+        "-vf",
+        `${assFilter},fps=24,format=yuv420p`,
         "-c:v",
         "libx264",
         "-preset",
